@@ -1,9 +1,9 @@
 // Lecture des étiquettes et accords avec l'API Claude. Facultatif : utilise la clé personnelle enregistrée dans les réglages.
 import { lire, ecrire } from './donnees.js';
-export const MODELES = {
+export const MODELES = { // le premier est proposé par défaut
+  'claude-haiku-5-5': { nom: 'Économique', entree: 0.1, sortie: 0.5 },
   'claude-opus-5-6': { nom: 'Précis', entree: 4, sortie: 20 },
   'claude-sonnet-5-6': { nom: 'Équilibré', entree: 2, sortie: 10 },
-  'claude-haiku-5-5': { nom: 'Économique', entree: 0.1, sortie: 0.5 },
 };
 export const COULEURS = ['Rouge', 'Blanc', 'Rosé', 'Champagne', 'Bulles'];
 export const active = async () => !!(await lire('ia'))?.cle;

@@ -136,7 +136,10 @@ async function photoPrise(mode, source, l, H) {
   const ia = await IA.active(), depart = location.hash;
   app.innerHTML = `<div class="plein sombre" role="status"><div class="tourne"></div><h1 style="font-size:26px">Lecture de l’étiquette</h1><p>${ia ? 'Cela prend quelques secondes.' : 'Cela prend quelques secondes. La toute première fois, le lecteur se télécharge : comptez une minute ou plus selon votre connexion.'}</p></div>`;
   let lu;
-  try { lu = await (ia ? IA : Lecture).lireEtiquette(grande); if (!lu.lisible) throw new Error('Je n’ai pas pu lire cette étiquette.'); }
+  try {
+    if (ia) try { lu = await IA.lireEtiquette(grande); } catch (e) { avis(`${e.message} J’essaie la lecture gratuite.`); }
+    lu ??= await Lecture.lireEtiquette(grande);
+    if (!lu.lisible) throw new Error('Je n’ai pas pu lire cette étiquette.'); }
   catch (e) { if (location.hash !== depart) return; avis(e.message); if (mode === 'entrer') { brouillon = { photo: petite }; return aller('#/verifier'); } return aller('#/choisir'); }
   if (location.hash !== depart) return; // l'écran a été quitté pendant la lecture
   if (mode === 'entrer') { brouillon = { photo: petite, vin: lu, lu: true }; return aller('#/verifier'); }
@@ -279,8 +282,8 @@ async function reglages() {
   const [g, ia, s, d] = await Promise.all(['github', 'ia', 'derniereSauvegarde', 'depense'].map(D.lire));
   return `${tete('Réglages')}<main><section class="bloc"><h2>Sauvegarde sur GitHub</h2>${g ? `<p>Active dans <strong>${h(g.depot)}</strong>.</p><p class="gris">${etatSauvegarde ? h(etatSauvegarde) : s ? 'Dernière sauvegarde : ' + new Date(s).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'Pas encore sauvegardé.'}</p><button class="btn clair" data-act="synchro">Sauvegarder maintenant</button><button class="lien" data-act="oublierGithub">Changer la clé</button>`
     : `<p class="gris">Vos vins et vos photos sont copiés dans votre espace privé.</p><form id="fgithub" style="display:contents">${champ('depot', 'Espace privé (compte/nom)', '', 'required placeholder="moncompte/cave-donnees" autocapitalize="off" autocomplete="off" spellcheck="false"')}${champ('cle', 'Clé GitHub', '', 'required type="password" autocomplete="off"')}<button class="btn">Activer la sauvegarde</button></form>`}</section>
-<section class="bloc"><h2>Lecture des étiquettes</h2><p>${ia?.cle ? '' : 'Gratuite : elle se fait dans votre téléphone, sans compte. Vos photos ne sont envoyées à aucun service de lecture.'}</p>${ia?.cle ? `<p>Active, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
-    : `<p class="gris">En option, un service payant à l’usage lit plus précisément et conseille un vin pour tous les plats.</p><form id="fia" style="display:contents">${champ('cle', 'Clé API Claude', '', 'required type="password" autocomplete="off"')}<label class="champ">Niveau<select name="modele">${Object.entries(IA.MODELES).map(([k, m]) => `<option value="${k}">${m.nom}</option>`).join('')}</select></label><button class="btn">Activer le service payant</button></form>`}</section>
+<section class="bloc"><h2>Lecture des étiquettes</h2><p>${ia?.cle ? '' : 'Gratuite : elle se fait dans votre téléphone, sans compte. Vos photos ne sont envoyées à aucun service de lecture.'}</p>${ia?.cle ? `<p>Claude est actif, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
+    : `<p class="gris">En option, Claude lit plus précisément et conseille un vin pour tous les plats. Ce service est payant à l’usage.</p><form id="fia" style="display:contents">${champ('cle', 'Clé Claude', '', 'required type="password" autocomplete="off"')}<label class="champ">Niveau<select name="modele">${Object.entries(IA.MODELES).map(([k, m]) => `<option value="${k}">${m.nom}</option>`).join('')}</select></label><button class="btn">Activer Claude</button></form>`}</section>
 <section class="bloc"><h2>Exporter</h2><p class="gris">Un fichier de toute votre cave, à ouvrir avec Excel.</p><button class="btn clair" data-act="exporter">Télécharger ma cave</button></section></main>`;
 }
 function exporter() {
@@ -358,7 +361,7 @@ app.addEventListener('submit', async (e) => {
       if (!/^[\w.-]+\/[\w.-]+$/.test(g.depot)) throw ['depot', 'Écrivez l’espace sous la forme compte/nom.'];
       try { await D.verifierDepot(g); } catch (x) { throw ['cle', x.message]; }
       await D.ecrire('github', g); await sauvegarder(); if (!etatSauvegarde) avis('Sauvegarde activée.'); afficher();
-    } else if (f.id === 'fia') { const d = new FormData(f); await D.ecrire('ia', { cle: d.get('cle').trim(), modele: d.get('modele') }); avis('Service activé.'); afficher(); }
+    } else if (f.id === 'fia') { const d = new FormData(f); await D.ecrire('ia', { cle: d.get('cle').trim(), modele: d.get('modele') }); avis('Claude est activé.'); afficher(); }
   } catch (x) { Array.isArray(x) ? erreurForm(f, x) : (console.error(x), erreurForm(f, x)); } finally { if (b) b.disabled = false; }
 });
 addEventListener('online', sauvegarder);
