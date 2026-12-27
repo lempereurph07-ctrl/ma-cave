@@ -4,7 +4,9 @@ Application installable (PWA) pour tenir l'inventaire d'une cave. Aucun outil de
 
 - `app.js` : écrans et navigation
 - `donnees.js` : copie locale (IndexedDB) et sauvegarde dans un dépôt GitHub **privé** séparé
-- `ia.js` : lecture des étiquettes et accords avec l'API Claude (facultatif)
+- `lecture.js` et `vendor/lecture/` : lecture gratuite des étiquettes dans le téléphone (PP-OCRv6 et ONNX Runtime)
+- `appellations.js` : régions, couleurs et durées de garde indicatives
+- `ia.js` : lecture plus précise et accords avec l'API Claude (facultatif, payant)
 - `accords.js` : conseil simple, sans IA
 - `sw.js` : fonctionnement sans réseau
 
