@@ -17,7 +17,7 @@ export function conseilSimple(plat, vins) {
   const f = F.find((x) => x.m.test(n(plat)));
   if (!f) return [];
   const an = new Date().getFullYear();
-  const note = (v) => (f.c[v.col] || -9) * 2 + (f.r.test(n(v.reg)) ? 3 : 0)
+  const note = (v) => (f.c[v.col] || -9) * 2 + (f.r.test(n([v.reg, v.pays].join(' '))) ? 3 : 0)
     + (!v.ideal ? 0 : v.de && an < v.de ? -4 : v.a && an > v.a ? -2 : 2 - Math.min(2, Math.abs(v.ideal - an) / 2));
   return vins.map((v) => ({ v, s: note(v) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 3)
     .map(({ v }) => ({ id: v.id, raison: `Un ${v.col === 'Bulles' ? 'vin effervescent' : v.col === 'Champagne' ? 'champagne' : 'vin ' + v.col.toLowerCase()} va bien avec ${f.t}.` + (v.ideal && v.ideal === an ? ' C’est son année idéale.' : '') }));

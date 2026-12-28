@@ -59,9 +59,10 @@ export async function lireEtiquette(photo) {
     ],
     schema: objet({
       lisible: { type: 'boolean', description: 'Vrai si une étiquette de vin est lisible' },
-      dom: texte('Domaine, château, maison ou producteur'),
-      app: texte('Appellation, avec le nom de cuvée si utile. Ex. Chinon'),
-      reg: texte('Région viticole en français, ex. Loire, Bourgogne ; ou pays si hors de France'),
+      dom: texte('Domaine, château, maison ou producteur, suivi du nom de cuvée s’il y en a un'),
+      app: texte('Appellation seule, ex. Haut-Médoc, Chinon. Ni la région, ni la cuvée'),
+      pays: texte('Pays, en français. Ex. France, Espagne'),
+      reg: texte('Région viticole en français, sans le pays. Ex. Bordeaux, Loire, Toscane. Identique à l’appellation quand c’est le cas, ex. Rioja'),
       col: { type: 'string', enum: [...COULEURS, ''], description: 'Champagne seulement pour l’appellation Champagne ; Bulles pour les autres effervescents' },
       an: annee('Millésime'),
       de: annee('Estimation : première année où le boire'),

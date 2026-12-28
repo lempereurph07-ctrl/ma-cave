@@ -93,5 +93,5 @@ export function trier(lignes, anneeActuelle = new Date().getFullYear()) {
   // La durée de garde vaut pour la couleur habituelle de l'appellation ; un rosé se boit jeune.
   const g = col === 'Rosé' ? [0, 1, 2] : a?.garde;
   const plus = (k) => (an && g ? an + g[k] : null);
-  return { lisible: !!(dom || a || an), dom: beau(dom), app: a?.nom || '', reg: a?.reg || '', col, an, de: plus(0), ideal: plus(1), a: plus(2) };
+  return { lisible: !!(dom || a || an), dom: beau(dom), app: a?.nom || '', pays: a?.pays || '', reg: a?.reg || '', col, an, de: plus(0), ideal: plus(1), a: plus(2) };
 }
