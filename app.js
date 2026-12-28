@@ -352,7 +352,9 @@ const actions = {
     const d = document.createElement('dialog'), i = new Image();
     d.className = 'photo'; d.setAttribute('aria-label', 'Étiquette en grand'); i.alt = 'Photo de l’étiquette'; i.src = urlPhoto;
     d.innerHTML = `<button aria-label="Fermer">${ic('fermer', 28)}</button>`; d.append(i);
-    d.addEventListener('click', () => d.close()); d.addEventListener('close', () => d.remove()); // toucher n'importe où, ou le bouton retour du téléphone
+    const ouverte = performance.now();
+    d.addEventListener('click', () => { if (performance.now() - ouverte > 500) d.close(); }); // le second clic d'un double-clic ne doit pas refermer
+    d.addEventListener('close', () => d.remove()); // toucher n'importe où, ou le bouton retour du téléphone
     app.append(d); d.showModal();
   },
   retour: (b) => remonter(PARENTS[ecran(chemin[ici])] || [''], b.getAttribute('href') || '#/cave'),
