@@ -242,7 +242,7 @@ const ecranFini = () => { if (!etat.fini) { setTimeout(() => aller('#/', true));
 const cadeaux = () => vins.flatMap((v) => (v.sorties || []).filter((s) => s.offert).map((s) => ({ v, s }))).sort((x, y) => (y.s.le || '').localeCompare(x.s.le || ''));
 function offerts() {
   const l = cadeaux();
-  const ligne = ({ v, s }) => { const t = `${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>Pour ${h(s.a)}, le ${jour(s.le)}</small></span><span class="fin"><b>${s.n}</b><small>bouteille${s.n > 1 ? 's' : ''}</small></span>`; return v.sup ? `<div class="rang">${t}</div>` : `<a class="rang" href="#/vin/${v.id}">${t}</a>`; };
+  const ligne = ({ v, s }) => { const t = `${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>Pour ${h(s.a)}, le ${jour(s.le)}</small></span><span class="fin"><b>${s.n}</b><small>bouteille${s.n > 1 ? 's' : ''}</small></span>`; return `${v.sup ? `<div class="rang">${t}</div>` : `<a class="rang" href="#/vin/${v.id}">${t}</a>`}<button class="lien remettre" data-act="remettre" data-id="${v.id}" data-sortie="${s.id}">Annuler et remettre en cave</button>`; };
   return `${tete('Vins offerts')}<main>${l.length ? `<p class="gris">${bout(l.reduce((t, x) => t + x.s.n, 0))}, du cadeau le plus récent au plus ancien</p><div>${l.map(ligne).join('')}</div>` : '<p>Vous n’avez encore offert aucun vin. À la sortie d’une bouteille, répondez « Oui » à « Pour offrir ? » et elle apparaîtra ici.</p>'}</main>${nav('cave')}`;
 }
 
@@ -346,6 +346,14 @@ const actions = {
   moins: () => compter(-1), plus: () => compter(1),
   annuler: async () => { const f = etat.fini; etat.fini = null; await f.annuler(); avis('C’est annulé.'); aller('#/', true); },
   supprimer: async (b) => { if (!b.dataset.sur) { b.dataset.sur = 1; b.textContent = 'Toucher encore pour supprimer'; return; } await enregistrer({ ...trouver(b.dataset.id), sup: true }); avis('Vin supprimé.'); aller('#/cave', true); },
+  remettre: async (b) => {
+    if (!b.dataset.sur) { b.dataset.sur = 1; b.textContent = 'Toucher encore pour confirmer'; return; }
+    const v = vins.find((x) => x.id === b.dataset.id), s = v?.sorties.find((x) => x.id === b.dataset.sortie);
+    if (!s) return afficher(); // déjà remis en cave
+    // Un vin supprimé entre-temps revient avec les seules bouteilles offertes.
+    await enregistrer({ ...v, sup: false, sorties: v.sorties.filter((x) => x !== s), lots: v.lots.map((l) => ({ ...l, reste: (v.sup ? 0 : l.reste) + (l.id === s.lot ? s.n : 0) })) });
+    avis(`${bout(s.n)} de ${nomVin(v)} ${s.n > 1 ? 'remises' : 'remise'} en cave.`); await afficher();
+  },
   plat: (b) => { document.getElementById('plat').value = b.textContent; return conseiller(); },
   synchro: async (b) => { b.disabled = true; b.textContent = 'Sauvegarde en cours…'; await sauvegarder(); if (!etatSauvegarde && !navigator.onLine) avis('Pas de connexion à Internet.'); if (location.hash === '#/reglages') afficher(); },
   oublierGithub: async () => { await D.ecrire('github', null); etatSauvegarde = ''; afficher(); },
