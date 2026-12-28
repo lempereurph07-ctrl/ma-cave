@@ -20,7 +20,7 @@ const I = { accueil: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6', cave: 'M4 4h16v16H4zM4 1
   ok: 'M5 13l5 5L20 7', cadeau: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-3-4s3 4 3 4c0 0 1-4 3-4s2 4-3 4', fermer: 'M6 6l12 12M18 6L6 18', chercher: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM16 16l5 5', reglages: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z' };
 const ic = (n, t = 24) => `<svg aria-hidden="true" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${I[n]}"/></svg>`;
 const bouteille = (col, l) => `<svg aria-hidden="true" width="${l}" height="${l * 3}" viewBox="0 0 40 120"><path d="M15 3h10v31c0 8 11 10 11 24v53a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6V58c0-14 11-16 11-24z" fill="${HEX[col]}"/><path d="M27 38c2 6 9 9 9 20v53a6 6 0 0 1-6 6h-5z" fill="#24101a" fill-opacity=".22"/><path d="M15 3h10v22H15z" fill="#24101a" fill-opacity=".45"/><path d="M4 66h32v32H4z" fill="#fff"/><path d="M10 75h20M13 82h14M15 89h10" stroke="#24101a" stroke-width="2"/></svg>`;
-const tete = (titre, retour = '#/', classe = '') => `<header class="tete ${classe}"><a class="rond" href="${retour}" aria-label="Retour">${ic('retour')}</a><h1>${h(titre)}</h1></header>`;
+const tete = (titre, retour = '#/', classe = '') => `<header class="tete ${classe}"><a class="rond" href="${retour}" data-act="retour" aria-label="Retour">${ic('retour')}</a><h1>${h(titre)}</h1></header>`;
 const nav = (c) => `<nav aria-label="Menu">${[['', 'Accueil', 'accueil'], ['cave', 'Ma cave', 'cave'], ['entrer', 'Entrer', 'entrer'], ['sortir', 'Sortir', 'sortir'], ['accord', 'Accord', 'accord']]
   .map(([r, t, i]) => `<a href="#/${r}"${r === c ? ' aria-current="page"' : ''}>${ic(i)}${t}</a>`).join('')}</nav>`;
 const champ = (nom, label, val = '', attrs = '') => `<label class="champ">${label}<input name="${nom}" value="${h(val)}" ${attrs}></label>`;
@@ -87,7 +87,7 @@ function liste(col, tri = 'an', sens = 1) {
   const vide = (v) => (k === 'prix' ? prix(v) == null : k === 'reg' ? !v.reg && !v.pays : !v[k]); // non renseigné : toujours en dernier
   l.sort((a, b) => vide(a) - vide(b) || sens * cmp(a, b, k) || cmp(a, b, 'an') || cmp(a, b, 'prix'));
   etat.liste = { col, tri, sens };
-  return `<header class="tete c-${col}"><a class="rond" href="#/" aria-label="Retour">${ic('retour')}</a><h1>${LISTES[col]}</h1><span>${bout(l.reduce((t, v) => t + qte(v), 0))}</span></header>
+  return `<header class="tete c-${col}"><a class="rond" href="#/" data-act="retour" aria-label="Retour">${ic('retour')}</a><h1>${LISTES[col]}</h1><span>${bout(l.reduce((t, v) => t + qte(v), 0))}</span></header>
 <div class="barre"><span class="gris">Trier par</span><div class="choix">${[['an', 'Année'], ['prix', 'Prix'], ['reg', 'Origine']].map(([c, t]) => `<button data-act="trier" data-k="${c}" aria-pressed="${k === c}">${t}${k === c ? (sens > 0 ? ' ↑' : ' ↓') : ''}</button>`).join('')}</div><p class="gris">${ORDRES[k][sens > 0 ? 0 : 1]}</p></div>
 <main>${l.map((v) => rang(v)).join('') || '<p class="gris">Aucune bouteille pour le moment.</p>'}</main>${nav('cave')}`;
 }
@@ -263,7 +263,7 @@ async function appliquerModif(form) {
     return { ...l, ...lireLot(f, `l${i}_`), reste: r, n: Math.max(l.n, r) };
   });
   await enregistrer({ ...v, ...lireVin(f), lots });
-  avis('Modifications enregistrées.'); aller(`#/vin/${v.id}`, true);
+  avis('Modifications enregistrées.'); remonter(['vin'], `#/vin/${v.id}`);
 }
 
 // ---- Accord ----
@@ -312,11 +312,25 @@ function exporter() {
 }
 
 // ---- Navigation ----
-const aller = (r, remplace) => { if (location.hash === r) return afficher(); if (remplace) { history.replaceState(null, '', r); afficher(); } else location.hash = r; };
+const aller = (r, remplace) => { if (location.hash === r) return afficher(); if (remplace) { history.replaceState(history.state, '', r); afficher(); } else location.hash = r; };
+// Chemin parcouru, pour que la flèche remonte toujours vers l'écran parent sans jamais tourner en rond.
+let chemin = JSON.parse(sessionStorage.getItem('chemin') || '[]'), ici = chemin.length - 1;
+function noter() {
+  if (history.state?.i == null) { ici++; history.replaceState({ i: ici }, ''); chemin = chemin.slice(0, ici); } else ici = history.state.i;
+  chemin[ici] = decodeURIComponent(location.hash) || '#/';
+  sessionStorage.setItem('chemin', JSON.stringify(chemin));
+}
+const ecran = (r) => (r || '').split('/')[1] || '';
+const PARENTS = { vin: ['', 'cave', 'liste', 'offerts', 'accord'], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['choisir', 'sortir', 'proches', 'vin', 'accord'] };
+function remonter(parents, defaut) {
+  for (let i = ici - 1; i >= 0; i--) if (parents.includes(ecran(chemin[i])) && chemin[i] !== chemin[ici]) return history.go(i - ici);
+  aller(defaut, true);
+}
 let tour = 0, urlPhoto, nouvelle = false;
 // Nouvelle version prête : on recharge, mais jamais pendant une saisie ou une photo.
 const recharger = () => { if (!nouvelle || !/^(#\/?((cave|liste|vin|offerts)\b.*)?)?$/.test(location.hash) || document.querySelector('dialog')) return false; nouvelle = false; location.reload(); return true; };
 async function afficher() {
+  noter();
   if (recharger()) return;
   arreterCamera();
   const moi = ++tour, [, page = '', arg = ''] = decodeURIComponent(location.hash).split('/');
@@ -341,15 +355,15 @@ const actions = {
     d.addEventListener('click', () => d.close()); d.addEventListener('close', () => d.remove()); // toucher n'importe où, ou le bouton retour du téléphone
     app.append(d); d.showModal();
   },
-  retour: () => (history.length > 1 ? history.back() : aller('#/cave')),
+  retour: (b) => remonter(PARENTS[ecran(chemin[ici])] || [''], b.getAttribute('href') || '#/cave'),
   tri: (b) => { etat.tri = b.dataset.k; app.querySelectorAll('[data-act=tri]').forEach((x) => x.setAttribute('aria-pressed', x === b)); document.getElementById('resultats').innerHTML = resultats(); },
   trier: (b) => { const { col, tri, sens } = etat.liste; app.innerHTML = liste(col, b.dataset.k, b.dataset.k === tri ? -sens : 1); app.querySelector(`[data-act=trier][data-k=${b.dataset.k}]`).focus(); },
   manuel: () => { brouillon = {}; aller('#/verifier'); },
   ajouter: (b) => { const v = trouver(b.dataset.id); brouillon = { id: v.id, vin: v }; aller('#/verifier'); },
   declic: async (b) => { const v = app.querySelector('video'); if (!camera || !v.videoWidth) return document.getElementById('fichier').click(); b.disabled = true; v.pause(); await photoPrise(b.dataset.mode, v, v.videoWidth, v.videoHeight); },
   moins: () => compter(-1), plus: () => compter(1),
-  annuler: async () => { const f = etat.fini; etat.fini = null; await f.annuler(); avis('C’est annulé.'); aller('#/', true); },
-  supprimer: async (b) => { if (!b.dataset.sur) { b.dataset.sur = 1; b.textContent = 'Toucher encore pour supprimer'; return; } await enregistrer({ ...trouver(b.dataset.id), sup: true }); avis('Vin supprimé.'); aller('#/cave', true); },
+  annuler: async () => { const f = etat.fini; etat.fini = null; await f.annuler(); avis('C’est annulé.'); remonter([''], '#/'); },
+  supprimer: async (b) => { if (!b.dataset.sur) { b.dataset.sur = 1; b.textContent = 'Toucher encore pour supprimer'; return; } await enregistrer({ ...trouver(b.dataset.id), sup: true }); avis('Vin supprimé.'); remonter(PARENTS.vin, '#/cave'); },
   remettre: async (b) => {
     if (!b.dataset.sur) { b.dataset.sur = 1; b.textContent = 'Toucher encore pour confirmer'; return; }
     const v = vins.find((x) => x.id === b.dataset.id), s = v?.sorties.find((x) => x.id === b.dataset.sortie);
@@ -370,7 +384,11 @@ function compter(d) {
   const a = document.getElementById('apres'); if (a) a.textContent = a.dataset.q - n;
 }
 const panne = (e) => { console.error(e); avis('Un problème est survenu. ' + (e?.message || '')); };
-app.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) Promise.resolve(actions[b.dataset.act](b)).catch(panne); });
+app.addEventListener('click', (e) => { const b = e.target.closest('[data-act]');
+  const accueil = !b && e.target.closest('a[href="#/"]');
+  if (b?.matches('a') || accueil) e.preventDefault();
+  if (accueil) return ecran(chemin[ici]) ? remonter([''], '#/') : undefined; // l'accueil reste toujours le point de départ
+  if (b) Promise.resolve(actions[b.dataset.act](b)).catch(panne); });
 app.addEventListener('input', (e) => { if (e.target.id === 'q') { etat.q = e.target.value; document.getElementById('resultats').innerHTML = resultats(); } });
 app.addEventListener('change', async (e) => {
   const t = e.target;
