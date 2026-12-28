@@ -295,11 +295,12 @@ ${c.length > 1 ? `<div><h2>Sinon, dans votre cave</h2>${c.slice(1).map((x) => ra
 // ---- Réglages ----
 async function reglages() {
   const [g, ia, s, d] = await Promise.all(['github', 'ia', 'derniereSauvegarde', 'depense'].map(D.lire));
+  const version = ('caches' in window ? await caches.keys() : []).filter((x) => x.startsWith('cave-')).map((x) => +x.slice(5)).sort((x, y) => y - x)[0];
   return `${tete('Réglages')}<main><section class="bloc"><h2>Sauvegarde sur GitHub</h2>${g ? `<p>Active dans <strong>${h(g.depot)}</strong>.</p><p class="gris">${etatSauvegarde ? h(etatSauvegarde) : s ? 'Dernière sauvegarde : ' + new Date(s).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'Pas encore sauvegardé.'}</p><button class="btn clair" data-act="synchro">Sauvegarder maintenant</button><button class="lien" data-act="oublierGithub">Changer la clé</button>`
     : `<p class="gris">Vos vins et vos photos sont copiés dans votre espace privé.</p><form id="fgithub" style="display:contents">${champ('depot', 'Espace privé (compte/nom)', '', 'required placeholder="moncompte/cave-donnees" autocapitalize="off" autocomplete="off" spellcheck="false"')}${champ('cle', 'Clé GitHub', '', 'required type="password" autocomplete="off"')}<button class="btn">Activer la sauvegarde</button></form>`}</section>
 <section class="bloc"><h2>Lecture des étiquettes</h2><p>${ia?.cle ? '' : 'Gratuite : elle se fait dans votre téléphone, sans compte. Vos photos ne sont envoyées à aucun service de lecture.'}</p>${ia?.cle ? `<p>Claude est actif, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="btn clair" data-act="verifierIA">Vérifier la clé</button><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
     : `<p class="gris">En option, Claude lit plus précisément et conseille un vin pour tous les plats. Ce service est payant à l’usage.</p><form id="fia" style="display:contents">${champ('cle', 'Clé Claude', '', 'required type="password" autocomplete="off"')}<label class="champ">Niveau<select name="modele">${Object.entries(IA.MODELES).map(([k, m]) => `<option value="${k}">${m.nom}</option>`).join('')}</select></label><button class="btn">Activer Claude</button></form>`}</section>
-<section class="bloc"><h2>Exporter</h2><p class="gris">Un fichier de toute votre cave, à ouvrir avec Excel.</p><button class="btn clair" data-act="exporter">Télécharger ma cave</button></section></main>`;
+<section class="bloc"><h2>Exporter</h2><p class="gris">Un fichier de toute votre cave, à ouvrir avec Excel.</p><button class="btn clair" data-act="exporter">Télécharger ma cave</button></section>${version ? `<p class="gris">Version ${version} de l’application</p>` : ''}</main>`;
 }
 function exporter() {
   // Une cellule qui commence par = + - @ serait lue comme une formule par Excel.
@@ -312,8 +313,11 @@ function exporter() {
 
 // ---- Navigation ----
 const aller = (r, remplace) => { if (location.hash === r) return afficher(); if (remplace) { history.replaceState(null, '', r); afficher(); } else location.hash = r; };
-let tour = 0, urlPhoto;
+let tour = 0, urlPhoto, nouvelle = false;
+// Nouvelle version prête : on recharge, mais jamais pendant une saisie ou une photo.
+const recharger = () => { if (!nouvelle || !/^(#\/?((cave|liste|vin|offerts)\b.*)?)?$/.test(location.hash) || document.querySelector('dialog')) return false; nouvelle = false; location.reload(); return true; };
 async function afficher() {
+  if (recharger()) return;
   arreterCamera();
   const moi = ++tour, [, page = '', arg = ''] = decodeURIComponent(location.hash).split('/');
   if (page !== 'verifier' && page !== 'entrer') brouillon = null;
@@ -405,4 +409,9 @@ addEventListener('online', sauvegarder);
 document.addEventListener('visibilitychange', () => { if (document.hidden) arreterCamera(); else { sauvegarder(); if (/^#\/(entrer|sortir)$/.test(location.hash) && app.querySelector('video')) demarrerCamera(); } });
 
 try { await charger(); await afficher(); sauvegarder(); } catch (e) { panne(e); }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const dejaInstallee = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (dejaInstallee) { nouvelle = true; recharger(); } });
+  const r = navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) r.then((x) => x?.update()).catch(() => {}); });
+}
