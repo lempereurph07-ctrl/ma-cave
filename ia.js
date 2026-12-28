@@ -8,24 +8,31 @@ export const MODELES = { // le premier est proposé par défaut
 export const COULEURS = ['Rouge', 'Blanc', 'Rosé', 'Champagne', 'Bulles'];
 export const active = async () => !!(await lire('ia'))?.cle;
 
-async function demander({ systeme, contenu, schema, effort }) {
-  const { cle, modele } = await lire('ia');
+const REFUSEE = 'Claude refuse cette clé. Une clé complète commence par « sk-ant- » et ne s’affiche en entier qu’à sa création : créez-en une nouvelle et copiez-la aussitôt.';
+async function appeler({ cle, modele }, corps) {
+  if (!/^sk-ant-[\w-]{30,}$/.test(cle)) throw new Error(REFUSEE); // clé masquée ou coupée
   const { default: Anthropic } = await import('./vendor/anthropic.js');
   const client = new Anthropic({ apiKey: cle, dangerouslyAllowBrowser: true, timeout: 90_000, maxRetries: 1 });
-  let r;
   try {
-    r = await client.messages.create({
-      model: modele, max_tokens: 8000, system: systeme,
-      output_config: { effort, format: { type: 'json_schema', schema } },
-      messages: [{ role: 'user', content: contenu }],
-    });
+    return await client.messages.create({ model: modele, ...corps });
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new Error('La clé du service de lecture n’est pas valable.');
+    if (e instanceof Anthropic.AuthenticationError) throw new Error(REFUSEE);
     if (e instanceof Anthropic.RateLimitError) throw new Error('Trop de demandes. Réessayez dans une minute.');
-    if (e instanceof Anthropic.APIConnectionError) throw new Error('Pas de connexion au service de lecture.');
-    if (e instanceof Anthropic.APIError) throw new Error(/credit|billing/i.test(e.message) ? 'Le crédit du service de lecture est épuisé.' : `Le service de lecture a répondu par une erreur (${e.status}).`);
+    if (e instanceof Anthropic.APIConnectionError) throw new Error('Pas de connexion à Claude.');
+    if (e instanceof Anthropic.APIError) throw new Error(/credit|billing/i.test(e.message) ? 'Le crédit de votre compte Claude est épuisé.' : `Claude a répondu par une erreur (${e.status}).`);
     throw e;
   }
+}
+// Vérifie la clé et le crédit par une demande minuscule.
+export const verifierCle = (reglage) => appeler(reglage, { max_tokens: 16, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Réponds : oui' }] });
+
+async function demander({ systeme, contenu, schema, effort }) {
+  const { cle, modele } = await lire('ia');
+  const r = await appeler({ cle, modele }, {
+    max_tokens: 8000, system: systeme,
+    output_config: { effort, format: { type: 'json_schema', schema } },
+    messages: [{ role: 'user', content: contenu }],
+  });
   const t = MODELES[modele];
   const cout = (r.usage.input_tokens * t.entree + r.usage.output_tokens * t.sortie) / 1e6;
   const mois = new Date().toISOString().slice(0, 7);
