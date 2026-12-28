@@ -17,7 +17,7 @@ const aujourdhui = () => { const d = new Date(); return new Date(d - d.getTimezo
 
 const I = { accueil: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6', cave: 'M4 4h16v16H4zM4 12h16M12 4v16', entrer: 'M12 3v11M7 10l5 5 5-5M4 20h16', sortir: 'M12 15V4M7 9l5-5 5 5M4 20h16',
   accord: 'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 2-4 5-4 9h4', retour: 'M15 5l-7 7 7 7', suite: 'M9 5l7 7-7 7', photo: 'M4 8h4l2-3h4l2 3h4v11H4zM15.5 13a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z',
-  ok: 'M5 13l5 5L20 7', fermer: 'M6 6l12 12M18 6L6 18', chercher: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM16 16l5 5', reglages: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z' };
+  ok: 'M5 13l5 5L20 7', cadeau: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-3-4s3 4 3 4c0 0 1-4 3-4s2 4-3 4', fermer: 'M6 6l12 12M18 6L6 18', chercher: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM16 16l5 5', reglages: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z' };
 const ic = (n, t = 24) => `<svg aria-hidden="true" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${I[n]}"/></svg>`;
 const bouteille = (col, l) => `<svg aria-hidden="true" width="${l}" height="${l * 3}" viewBox="0 0 40 120"><path d="M15 3h10v31c0 8 11 10 11 24v53a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6V58c0-14 11-16 11-24z" fill="${HEX[col]}"/><path d="M27 38c2 6 9 9 9 20v53a6 6 0 0 1-6 6h-5z" fill="#24101a" fill-opacity=".22"/><path d="M15 3h10v22H15z" fill="#24101a" fill-opacity=".45"/><path d="M4 66h32v32H4z" fill="#fff"/><path d="M10 75h20M13 82h14M15 89h10" stroke="#24101a" stroke-width="2"/></svg>`;
 const tete = (titre, retour = '#/', classe = '') => `<header class="tete ${classe}"><a class="rond" href="${retour}" aria-label="Retour">${ic('retour')}</a><h1>${h(titre)}</h1></header>`;
@@ -60,7 +60,7 @@ async function accueil() {
 <main>${!g ? '<p class="note">Vos vins ne sont enregistrés que sur ce téléphone. <a href="#/reglages">Activer la sauvegarde</a></p>' : etatSauvegarde ? `<p class="note">${h(etatSauvegarde)} <a href="#/reglages">Ouvrir les réglages</a></p>` : ''}
 <div class="deux"><a class="grand" href="#/entrer">${ic('entrer', 26)}Entrer un vin</a><a class="grand clair" href="#/sortir">${ic('sortir', 26)}Sortir un vin</a></div>
 <a class="plat" href="#/accord">${ic('accord', 28)}<span><b>Que mangez-vous ?</b>Trouver le bon vin dans ma cave</span>${ic('suite', 20)}</a>
-${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/cave/ideal">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}</main>${nav('')}`;
+${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/cave/ideal">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}<a class="rang" href="#/offerts">${ic('cadeau')}<span><b>Vins offerts</b></span><span class="gris" style="flex:none">${bout(cadeaux().reduce((t, x) => t + x.s.n, 0))}</span>${ic('suite', 20)}</a></main>${nav('')}`;
 }
 
 function resultats() {
@@ -215,24 +215,36 @@ function confirmer(id) {
   const v = trouver(id), q = v && qte(v);
   if (!q) return perdu();
   const lots = v.lots.filter((l) => l.reste > 0);
-  return `${tete('Est-ce bien ce vin ?', '#/sortir')}<main><div class="carte" style="background:var(--rose)">${bouteille(v.col, 68)}<div><b>${h(nomVin(v))}</b><p style="margin-top:8px">${h(v.dom)}</p><p>${h([lieu(v), v.col].filter(Boolean).join(', '))}</p>${v.ideal ? `<p style="margin-top:8px">À boire en ${v.ideal}</p>` : ''}</div></div>
+  return `${tete('Est-ce bien ce vin ?', '#/sortir')}<main><div class="carte" style="background:var(--rose)"><div class="visuel" id="visuel">${bouteille(v.col, 68)}</div><div><b>${h(nomVin(v))}</b><p style="margin-top:8px">${h(v.dom)}</p><p>${h([lieu(v), v.col].filter(Boolean).join(', '))}</p>${v.ideal ? `<p style="margin-top:8px">À boire en ${v.ideal}</p>` : ''}</div></div>
 <form id="sortie" data-id="${v.id}" style="display:contents">${lots.length > 1 ? `<label class="champ">Quel achat ?<select name="lot">${lots.map((l) => `<option value="${l.id}">${h([jour(l.le), l.offert ? l.par : l.ou, l.casier, l.reste + ' en cave'].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>` : lots[0].casier ? `<p>Emplacement <strong>${h(lots[0].casier)}</strong></p>` : ''}
 <div class="ligne"><b>Bouteilles à sortir</b>${pas(1, lots[0].reste)}</div><dl class="infos"><div><dt>En cave</dt><dd style="font-size:30px">${q}</dd></div><div><dt>Après la sortie</dt><dd id="apres" data-q="${q}" style="font-size:30px;color:var(--vin)">${q - 1}</dd></div></dl>
+<div class="ligne"><b>Pour offrir ?</b><div class="choix" style="width:150px">${[['0', 'Non'], ['1', 'Oui']].map(([x, t]) => `<label><input type="radio" name="offrir" value="${x}"${x === '0' ? ' checked' : ''}>${t}</label>`).join('')}</div></div>
+<div class="deux" id="cadeau" hidden>${champ('a', 'À qui ?', '', 'list="gens" autocomplete="off"')}${champ('le', 'Offert le', aujourdhui(), 'type="date"')}</div>${choix('gens', vins.flatMap((x) => [...(x.sorties || []).map((y) => y.a), ...x.lots.map((y) => y.par)]).filter(Boolean))}
 <div class="bas"><button class="btn">Oui, je la sors</button><a class="btn clair" href="#/choisir">Non, choisir un autre vin</a></div></form></main>`;
 }
 async function sortir(form) {
-  const v = trouver(form.dataset.id), n = +document.getElementById('n').textContent, choisi = new FormData(form).get('lot');
+  const v = trouver(form.dataset.id), n = +document.getElementById('n').textContent, f = new FormData(form), choisi = f.get('lot');
+  const offert = f.get('offrir') === '1', a = f.get('a').trim();
+  if (offert && !a) throw ['a', 'Indiquez à qui vous offrez ce vin.'];
   const lot = v?.lots.find((l) => (choisi ? l.id === choisi : l.reste > 0));
   if (!lot || lot.reste < n) return avis('Le stock a changé. Vérifiez le nombre de bouteilles.'), afficher();
-  const sortie = { id: D.id(), lot: lot.id, le: aujourdhui(), n };
+  const sortie = { id: D.id(), lot: lot.id, le: (offert && f.get('le')) || aujourdhui(), n, ...(offert && { offert, a }) };
   const s = await enregistrer({ ...v, lots: v.lots.map((l) => (l.id === lot.id ? { ...l, reste: l.reste - n } : l)), sorties: [...(v.sorties || []), sortie] });
   const r = qte(s);
-  fini('Bonne dégustation', `L’inventaire est à jour. ${r ? `Il vous reste ${bout(r)}` : 'Il ne vous reste plus de bouteille'} de ${nomVin(v)}.`, () => enregistrer({ ...v, maj: s.maj }));
+  fini(offert ? 'Beau cadeau' : 'Bonne dégustation', `${offert ? `Noté dans vos vins offerts, pour ${a}.` : 'L’inventaire est à jour.'} ${r ? `Il vous reste ${bout(r)}` : 'Il ne vous reste plus de bouteille'} de ${nomVin(v)}.`, () => enregistrer({ ...v, maj: s.maj }));
 }
 function fini(titre, message, annuler) {
   etat.fini = { titre, message, annuler }; aller('#/fini', true);
 }
 const ecranFini = () => { if (!etat.fini) { setTimeout(() => aller('#/', true)); return ''; } return `<div class="plein sombre">${ic('ok', 64)}<h1>${etat.fini.titre}</h1><p>${h(etat.fini.message)}</p><a class="btn blanc" href="#/">Retour à l’accueil</a><button class="lien" data-act="annuler">Annuler</button></div>`; };
+
+// ---- Vins offerts ----
+const cadeaux = () => vins.flatMap((v) => (v.sorties || []).filter((s) => s.offert).map((s) => ({ v, s }))).sort((x, y) => (y.s.le || '').localeCompare(x.s.le || ''));
+function offerts() {
+  const l = cadeaux();
+  const ligne = ({ v, s }) => { const t = `${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>Pour ${h(s.a)}, le ${jour(s.le)}</small></span><span class="fin"><b>${s.n}</b><small>bouteille${s.n > 1 ? 's' : ''}</small></span>`; return v.sup ? `<div class="rang">${t}</div>` : `<a class="rang" href="#/vin/${v.id}">${t}</a>`; };
+  return `${tete('Vins offerts')}<main>${l.length ? `<p class="gris">${bout(l.reduce((t, x) => t + x.s.n, 0))}, du cadeau le plus récent au plus ancien</p><div>${l.map(ligne).join('')}</div>` : '<p>Vous n’avez encore offert aucun vin. À la sortie d’une bouteille, répondez « Oui » à « Pour offrir ? » et elle apparaîtra ici.</p>'}</main>${nav('cave')}`;
+}
 
 // ---- Modifier ----
 function modifier(id) {
@@ -308,10 +320,10 @@ async function afficher() {
   if (page !== 'fini') etat.fini = null;
   if (page !== 'accord') etat.conseil = '';
   if (page === 'liste' && !LISTES[arg]) return aller('#/', true);
-  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
+  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
   if (moi !== tour) return;
   app.innerHTML = html;
-  const cle = page === 'vin' && trouver(arg)?.photo;
+  const cle = ['vin', 'confirmer'].includes(page) && trouver(arg)?.photo;
   if (cle) D.photo(cle).then((b) => { const z = document.getElementById('visuel'); if (!b || !z || moi !== tour) return; URL.revokeObjectURL(urlPhoto); urlPhoto = URL.createObjectURL(b); const i = new Image(); i.alt = 'Photo de l’étiquette'; i.src = urlPhoto;
     const v = document.createElement('button'); v.dataset.act = 'agrandir'; v.setAttribute('aria-label', 'Voir l’étiquette en grand'); v.append(i); z.replaceChildren(v); }).catch(() => {});
 }
@@ -360,6 +372,7 @@ app.addEventListener('change', async (e) => {
     const a = appellation(t.value), { pays, reg } = t.form.elements;
     if (a) { if (!pays.value) pays.value = a.pays; if (!reg.value && pays.value === a.pays) reg.value = a.reg; }
   }
+  if (t.name === 'offrir') { const z = document.getElementById('cadeau'); z.hidden = t.value !== '1'; if (!z.hidden) z.querySelector('input').focus(); }
   if (t.name === 'lot') { const l = trouver(t.form.dataset.id).lots.find((x) => x.id === t.value); document.getElementById('n').dataset.max = l.reste; compter(0); }
 });
 app.addEventListener('submit', async (e) => {
