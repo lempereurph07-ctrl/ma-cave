@@ -1,4 +1,4 @@
-const V = 'cave-12'; // à augmenter à chaque publication : c'est ce qui déclenche la mise à jour sur les téléphones
+const V = 'cave-13'; // à augmenter à chaque publication : c'est ce qui déclenche la mise à jour sur les téléphones
 const L = 'lecteur-1'; // gros fichiers de lecture : gardés tels quels, à renommer si on les change
 const F = ['./', 'index.html', 'style.css', 'app.js', 'donnees.js', 'ia.js', 'accords.js', 'lecture.js', 'appellations.js', 'cepages.js', 'manifest.webmanifest', 'vendor/anthropic.js', 'vendor/hanken.woff2', 'icones/192.png', 'icones/512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V)

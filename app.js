@@ -44,7 +44,7 @@ async function sauvegarder() {
   try {
     const change = await D.synchroniser();
     etatSauvegarde = '';
-    if (change) { await charger(); if (/^#?\/?(cave.*|liste.*)?$/.test(location.hash) && !document.activeElement?.matches('input')) afficher(); }
+    if (change) { await charger(); if (/^#?\/?(cave.*|liste.*|pays.*)?$/.test(location.hash) && !document.activeElement?.matches('input')) afficher(); }
   } catch (e) { etatSauvegarde = e instanceof TypeError ? '' : e.message; if (etatSauvegarde) avis(etatSauvegarde); }
 }
 
@@ -91,7 +91,7 @@ function avecCepages(v, f, avant) {
 }
 
 // ---- Écrans ----
-const cmp = (a, b, k) => (k === 'reg' ? ['pays', 'reg', 'app'].reduce((t, c) => t || (a[c] || 'zzz').localeCompare(b[c] || 'zzz', 'fr'), 0) : (k === 'prix' ? prix(a) ?? 1e9 : a[k] || 1e9) - (k === 'prix' ? prix(b) ?? 1e9 : b[k] || 1e9));
+const cmp = (a, b, k) => (k === 'prix' ? prix(a) ?? 1e9 : a[k] || 1e9) - (k === 'prix' ? prix(b) ?? 1e9 : b[k] || 1e9);
 const lieu = (v) => [v.reg, v.pays].filter((x, i, l) => x && l.indexOf(x) === i).join(', ');
 const rang = (v, lien = `#/vin/${v.id}`) => `<a class="rang" href="${lien}">${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>${h([v.pays === 'France' && v.reg ? v.reg : lieu(v), v.ideal && `à boire en ${v.ideal}`].filter(Boolean).join(', '))}</small></span><span class="fin"><b>${prix(v) == null ? qte(v) : euro(prix(v))}</b><small>${prix(v) == null ? 'en cave' : qte(v) + ' en cave'}</small></span></a>`;
 
@@ -106,15 +106,37 @@ async function accueil() {
 ${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/cave/ideal">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}<a class="rang" href="#/offerts">${ic('cadeau')}<span><b>Vins offerts</b></span><span class="gris" style="flex:none">${bout(cadeaux().reduce((t, x) => t + x.s.n, 0))}</span>${ic('suite', 20)}</a></main>${nav('')}`;
 }
 
+// ---- Origine : d'abord les pays, puis dans un pays les appellations, les plus jeunes millésimes en premier ----
+const clePays = (v) => sans(v.pays) || '-';
+const jeunes = (a, b) => (b.an || 0) - (a.an || 0) || cmp(a, b, 'prix');
+const grouper = (l, cle) => l.reduce((m, v) => m.set(cle(v), [...(m.get(cle(v)) || []), v]), new Map());
+const groupe = (titre, vs, lien) => `<section><div class="ligne"><h2>${h(titre)}</h2><span class="gris">${bout(vs.reduce((t, v) => t + qte(v), 0))}</span></div>${vs.map((v) => rang(v, lien?.(v))).join('')}</section>`;
+// « filtre » : une couleur, « sortir » pour choisir une bouteille à sortir, ou rien.
+function ecranPays(l, filtre = '', sens = 1) {
+  const g = [...grouper(l, clePays)].sort(([a], [b]) => (a === '-') - (b === '-') || sens * a.localeCompare(b, 'fr'));
+  return g.map(([k, vs]) => `<a class="rang" href="#/pays/${encodeURIComponent(k)}${filtre && '/' + encodeURIComponent(filtre)}"><span><b>${h(vs[0].pays || 'Pays non renseigné')}</b></span><span class="fin"><b>${vs.reduce((t, v) => t + qte(v), 0)}</b><small>en cave</small></span>${ic('suite', 20)}</a>`).join('');
+}
+const parAppellation = (l) => [...grouper(l, (v) => sans(v.app))].sort(([a], [b]) => !a - !b || a.localeCompare(b, 'fr')).map(([, vs]) => [vs[0].app || 'Appellation non renseignée', vs.sort(jeunes)]);
+function pays(cle, filtre = '') {
+  const sortie = filtre === 'sortir', l = enCave().filter((v) => clePays(v) === cle && (!LISTES[filtre] || v.col === filtre));
+  const nom = l[0] ? l[0].pays || 'Pays non renseigné' : 'Ma cave';
+  return `<header class="tete ${LISTES[filtre] ? 'c-' + filtre : 'sombre'}"><a class="rond" href="${sortie ? '#/choisir' : LISTES[filtre] ? `#/liste/${encodeURIComponent(filtre)}` : '#/cave'}" data-act="retour" aria-label="Retour">${ic('retour')}</a><h1>${h(nom)}${LISTES[filtre] ? ` – ${LISTES[filtre]}` : ''}</h1><span>${bout(l.reduce((t, v) => t + qte(v), 0))}</span></header>
+<main>${parAppellation(l).map(([n, vs]) => groupe(n, vs, sortie ? (v) => `#/confirmer/${v.id}` : undefined)).join('') || '<p class="gris">Aucune bouteille pour le moment.</p>'}</main>${nav(sortie ? 'sortir' : 'cave')}`;
+}
+
 function resultats() {
   const mots = sans(etat.q).split(' ').filter(Boolean), k = etat.tri;
   const l = enCave().filter((v) => { const t = sans([v.dom, v.app, v.reg, v.pays, v.col, v.an, C.ecrire(cepages(v))].join(' ')); return mots.every((m) => t.includes(m)); });
   if (!l.length) return `<p class="gris">${mots.length ? 'Aucun vin ne correspond.' : 'Votre cave est vide.'}</p>`;
-  const cle = (v) => (k === 'col' ? LISTES[v.col] : k === 'reg' ? [v.pays, v.reg].filter(Boolean).join(' – ') || 'Non renseigné' : v[k] || (k === 'ideal' ? 'Année non renseignée' : 'Non renseigné'));
-  const ordre = (a, b) => (k === 'col' ? IA.COULEURS.indexOf(a.col) - IA.COULEURS.indexOf(b.col) : cmp(a, b, k)) || cmp(a, b, 'an') || cmp(a, b, 'prix');
-  const g = Map.groupBy ? Map.groupBy(l.sort(ordre), cle) : l.sort(ordre).reduce((m, v) => m.set(cle(v), [...(m.get(cle(v)) || []), v]), new Map());
   const lien = (v) => (etat.sortie ? `#/confirmer/${v.id}` : `#/vin/${v.id}`);
-  return [...g].map(([n, vs]) => `<section><div class="ligne"><h2>${h(k === 'ideal' && +n ? 'À boire en ' + n : n)}</h2><span class="gris">${bout(vs.reduce((t, v) => t + qte(v), 0))}</span></div>${vs.map((v) => rang(v, lien(v))).join('')}</section>`).join('');
+  if (k === 'reg') { // sans recherche : les pays ; avec une recherche : directement les vins trouvés
+    if (!mots.length) return `<div>${ecranPays(l, etat.sortie ? 'sortir' : '')}</div>`;
+    return [...grouper(l, clePays)].sort(([x], [y]) => (x === '-') - (y === '-') || x.localeCompare(y, 'fr'))
+      .flatMap(([, vs]) => parAppellation(vs).map(([n, w]) => groupe([vs[0].pays, n].filter(Boolean).join(' – '), w, lien))).join('');
+  }
+  const cle = (v) => (k === 'col' ? LISTES[v.col] : v[k] || (k === 'ideal' ? 'Année non renseignée' : 'Non renseigné'));
+  const ordre = (a, b) => (k === 'col' ? IA.COULEURS.indexOf(a.col) - IA.COULEURS.indexOf(b.col) : cmp(a, b, k)) || cmp(a, b, 'an') || cmp(a, b, 'prix');
+  return [...grouper(l.sort(ordre), cle)].map(([n, vs]) => groupe(k === 'ideal' && +n ? 'À boire en ' + n : n, vs, lien)).join('');
 }
 function cave(tri, sortie = false) {
   if (tri) etat.tri = tri;
@@ -124,15 +146,15 @@ function cave(tri, sortie = false) {
 <main id="resultats">${resultats()}</main>${nav(sortie ? 'sortir' : 'cave')}`;
 }
 
-const ORDRES = { an: ['Du plus ancien au plus récent, puis du moins cher au plus cher', 'Du plus récent au plus ancien, puis du moins cher au plus cher'], prix: ['Du moins cher au plus cher', 'Du plus cher au moins cher'], reg: ['Par pays, région puis appellation, de A à Z', 'Par pays, région puis appellation, de Z à A'] };
+const ORDRES = { an: ['Du plus ancien au plus récent, puis du moins cher au plus cher', 'Du plus récent au plus ancien, puis du moins cher au plus cher'], prix: ['Du moins cher au plus cher', 'Du plus cher au moins cher'], reg: ['Par pays, de A à Z', 'Par pays, de Z à A'] };
 function liste(col, tri = 'an', sens = 1) {
   const l = enCave().filter((v) => v.col === col), k = tri;
-  const vide = (v) => (k === 'prix' ? prix(v) == null : k === 'reg' ? !v.reg && !v.pays : !v[k]); // non renseigné : toujours en dernier
+  const vide = (v) => (k === 'prix' ? prix(v) == null : !v[k]); // non renseigné : toujours en dernier
   l.sort((a, b) => vide(a) - vide(b) || sens * cmp(a, b, k) || cmp(a, b, 'an') || cmp(a, b, 'prix'));
   etat.liste = { col, tri, sens };
   return `<header class="tete c-${col}"><a class="rond" href="#/" data-act="retour" aria-label="Retour">${ic('retour')}</a><h1>${LISTES[col]}</h1><span>${bout(l.reduce((t, v) => t + qte(v), 0))}</span></header>
 <div class="barre"><span class="gris">Trier par</span><div class="choix">${[['an', 'Année'], ['prix', 'Prix'], ['reg', 'Origine']].map(([c, t]) => `<button data-act="trier" data-k="${c}" aria-pressed="${k === c}">${t}${k === c ? (sens > 0 ? ' ↑' : ' ↓') : ''}</button>`).join('')}</div><p class="gris">${ORDRES[k][sens > 0 ? 0 : 1]}</p></div>
-<main>${l.map((v) => rang(v)).join('') || '<p class="gris">Aucune bouteille pour le moment.</p>'}</main>${nav('cave')}`;
+<main>${(k === 'reg' ? ecranPays(l, col, sens) : l.map((v) => rang(v)).join('')) || '<p class="gris">Aucune bouteille pour le moment.</p>'}</main>${nav('cave')}`;
 }
 
 const detailLot = (l) => [['Quantité restante', bout(l.reste)], ['Emplacement', l.casier], [l.offert ? 'Valeur' : 'Prix par bouteille', euro(l.prix)], [l.offert ? 'Offert le' : 'Acheté le', jour(l.le)], [l.offert ? 'Offert par' : 'Lieu d’achat', l.offert ? l.par : l.ou]];
@@ -368,24 +390,24 @@ function noter() {
   sessionStorage.setItem('chemin', JSON.stringify(chemin));
 }
 const ecran = (r) => (r || '').split('/')[1] || '';
-const PARENTS = { vin: ['', 'cave', 'liste', 'offerts', 'accord'], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['choisir', 'sortir', 'proches', 'vin', 'accord'] };
+const PARENTS = { pays: ['cave', 'choisir', 'liste'], vin: ['', 'cave', 'liste', 'pays', 'offerts', 'accord'], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['pays', 'choisir', 'sortir', 'proches', 'vin', 'accord'] };
 function remonter(parents, defaut) {
   for (let i = ici - 1; i >= 0; i--) if (parents.includes(ecran(chemin[i])) && chemin[i] !== chemin[ici]) return history.go(i - ici);
   aller(defaut, true);
 }
 let tour = 0, urlPhoto, nouvelle = false;
 // Nouvelle version prête : on recharge, mais jamais pendant une saisie ou une photo.
-const recharger = () => { if (!nouvelle || !/^(#\/?((cave|liste|vin|offerts)\b.*)?)?$/.test(location.hash) || document.querySelector('dialog')) return false; nouvelle = false; location.reload(); return true; };
+const recharger = () => { if (!nouvelle || !/^(#\/?((cave|liste|pays|vin|offerts)\b.*)?)?$/.test(location.hash) || document.querySelector('dialog')) return false; nouvelle = false; location.reload(); return true; };
 async function afficher() {
   noter();
   if (recharger()) return;
   arreterCamera();
-  const moi = ++tour, [, page = '', arg = ''] = decodeURIComponent(location.hash).split('/');
+  const moi = ++tour, [, page = '', arg = '', filtre = ''] = decodeURIComponent(location.hash).split('/');
   if (page !== 'verifier' && page !== 'entrer') brouillon = null;
   if (page !== 'fini') etat.fini = null;
   if (page !== 'accord') etat.conseil = '';
   if (page === 'liste' && !LISTES[arg]) return aller('#/', true);
-  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
+  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), pays: () => pays(arg, filtre), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
   if (moi !== tour) return;
   app.innerHTML = html;
   if (page === 'vin' && trouver(arg) && aChercher(trouver(arg))) IA.active().then((ia) => ia && moi === tour && chercherCepages(arg)).catch(panne);
