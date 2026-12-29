@@ -19,7 +19,7 @@ const aujourdhui = () => { const d = new Date(); return new Date(d - d.getTimezo
 
 const I = { accueil: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6', cave: 'M4 4h16v16H4zM4 12h16M12 4v16', entrer: 'M12 3v11M7 10l5 5 5-5M4 20h16', sortir: 'M12 15V4M7 9l5-5 5 5M4 20h16',
   accord: 'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 2-4 5-4 9h4', retour: 'M15 5l-7 7 7 7', suite: 'M9 5l7 7-7 7', photo: 'M4 8h4l2-3h4l2 3h4v11H4zM15.5 13a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z',
-  ok: 'M5 13l5 5L20 7', cadeau: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-3-4s3 4 3 4c0 0 1-4 3-4s2 4-3 4', fermer: 'M6 6l12 12M18 6L6 18', chercher: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM16 16l5 5', reglages: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z' };
+  resume: 'M5 20v-8M12 20V4M19 20v-5', ok: 'M5 13l5 5L20 7', cadeau: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-3-4s3 4 3 4c0 0 1-4 3-4s2 4-3 4', fermer: 'M6 6l12 12M18 6L6 18', chercher: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM16 16l5 5', reglages: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z' };
 const ic = (n, t = 24) => `<svg aria-hidden="true" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${I[n]}"/></svg>`;
 const bouteille = (col, l) => `<svg aria-hidden="true" width="${l}" height="${l * 3}" viewBox="0 0 40 120"><path d="M15 3h10v31c0 8 11 10 11 24v53a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6V58c0-14 11-16 11-24z" fill="${HEX[col]}"/><path d="M27 38c2 6 9 9 9 20v53a6 6 0 0 1-6 6h-5z" fill="#24101a" fill-opacity=".22"/><path d="M15 3h10v22H15z" fill="#24101a" fill-opacity=".45"/><path d="M4 66h32v32H4z" fill="#fff"/><path d="M10 75h20M13 82h14M15 89h10" stroke="#24101a" stroke-width="2"/></svg>`;
 const tete = (titre, retour = '#/', classe = '') => `<header class="tete ${classe}"><a class="rond" href="${retour}" data-act="retour" aria-label="Retour">${ic('retour')}</a><h1>${h(titre)}</h1></header>`;
@@ -178,7 +178,7 @@ async function accueil() {
 <main>${!g ? '<p class="note">Vos vins ne sont enregistrés que sur ce téléphone. <a href="#/reglages">Activer la sauvegarde</a></p>' : etatSauvegarde ? `<p class="note">${h(etatSauvegarde)} <a href="#/reglages">Ouvrir les réglages</a></p>` : ''}
 <div class="deux"><a class="grand" href="#/entrer">${ic('entrer', 26)}Entrer un vin</a><a class="grand clair" href="#/sortir">${ic('sortir', 26)}Sortir un vin</a></div>
 <a class="plat" href="#/accord">${ic('accord', 28)}<span><b>Que mangez-vous ?</b>Trouver le bon vin dans ma cave</span>${ic('suite', 20)}</a>
-${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/cave/ideal">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}<a class="rang" href="#/offerts">${ic('cadeau')}<span><b>Vins offerts</b></span><span class="gris" style="flex:none">${bout(cadeaux().reduce((t, x) => t + x.s.n, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/recus">${ic('entrer')}<span><b>Vins reçus</b></span><span class="gris" style="flex:none">${bout(cadeauxRecus().reduce((t, x) => t + x.l.reste, 0))}</span>${ic('suite', 20)}</a></main>${nav('')}`;
+${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/cave/ideal">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}<a class="rang" href="#/offerts">${ic('cadeau')}<span><b>Vins offerts</b></span><span class="gris" style="flex:none">${bout(cadeaux().reduce((t, x) => t + x.s.n, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/recus">${ic('entrer')}<span><b>Vins reçus</b></span><span class="gris" style="flex:none">${bout(cadeauxRecus().reduce((t, x) => t + x.l.reste, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/resume">${ic('resume')}<span><b>Résumé par année</b></span>${ic('suite', 20)}</a></main>${nav('')}`;
 }
 
 // ---- Origine : d'abord les pays, puis dans un pays les régions et leurs appellations, les plus jeunes millésimes en premier ----
@@ -406,6 +406,34 @@ function recus() {
   return `${tete('Vins reçus')}<main>${l.length ? `<p class="gris">${bout(l.reduce((t, x) => t + x.l.reste, 0))}, du cadeau le plus récent au plus ancien</p><div>${l.map(ligne).join('')}</div>` : '<p>Aucun vin reçu en cadeau dans votre cave pour le moment. Quand vous entrez un vin, choisissez « Offert » et il apparaîtra ici.</p>'}</main>${nav('')}`;
 }
 
+// ---- Résumé par année ----
+// Entrées d'un achat = ce qui reste + ce qui est sorti : une quantité corrigée avec « Modifier » est donc bien suivie.
+// D'un vin supprimé, on ne retient que les bouteilles réellement sorties.
+const entrees = (v, l) => (v.sup ? 0 : l.reste) + (v.sorties || []).reduce((t, s) => t + (s.lot === l.id ? s.n : 0), 0);
+function bilan() {
+  const g = new Map(), de = (d) => { const k = /^\d{4}-/.test(d || '') ? +d.slice(0, 4) : 0; if (!g.has(k)) g.set(k, { achats: 0, total: 0, sansPrix: 0, recues: 0, sorties: 0, offertes: 0 }); return g.get(k); };
+  de(String(AN) + '-');
+  for (const v of vins) {
+    for (const l of v.lots) {
+      const n = entrees(v, l);
+      if (!n) continue;
+      const b = de(l.le);
+      if (l.offert) b.recues += n; else { b.achats += n; if (l.prix == null) b.sansPrix += n; else b.total += n * l.prix; }
+    }
+    for (const s of v.sorties || []) { const b = de(s.le); b.sorties += s.n; if (s.offert) b.offertes += s.n; }
+  }
+  return g;
+}
+function resume() {
+  const g = bilan(), sans = g.get(0), pl = (n, t) => `${n} ${t}${n > 1 ? 's' : ''}`;
+  const manque = vins.filter((v) => !v.sup && v.lots.some((l) => entrees(v, l) && (!l.le || (!l.offert && l.prix == null))));
+  const an = ([k, b]) => `<section class="bloc"><h2>${k}${k === AN ? ' (en cours)' : ''}</h2>${infos([['Achetées', bout(b.achats)], ['Prix total', b.achats && b.sansPrix === b.achats ? 'Prix non notés' : euro(b.total)], ['Sorties', bout(b.sorties)], ['Reçues en cadeau', b.recues && bout(b.recues)]])}
+${b.sansPrix && b.sansPrix < b.achats ? `<p class="gris">Le total ne compte pas ${pl(b.sansPrix, 'bouteille')} sans prix.</p>` : ''}${b.offertes ? `<p class="gris">Parmi les sorties, ${pl(b.offertes, 'bouteille')} ${b.offertes > 1 ? 'offertes' : 'offerte'}.</p>` : ''}</section>`;
+  return `${tete('Résumé par année')}<main>${[...g].filter(([k]) => k).sort(([a], [b]) => b - a).map(an).join('')}
+${sans ? `<p class="note">Sans date, donc dans aucune année : ${[sans.achats && `${pl(sans.achats, 'bouteille')} ${sans.achats > 1 ? 'achetées' : 'achetée'}`, sans.recues && `${pl(sans.recues, 'bouteille')} ${sans.recues > 1 ? 'reçues' : 'reçue'}`, sans.sorties && `${pl(sans.sorties, 'bouteille')} ${sans.sorties > 1 ? 'sorties' : 'sortie'}`].filter(Boolean).join(', ')}.</p>` : ''}
+${manque.length ? `<div><h2>À compléter</h2><p class="gris">Il manque un prix ou une date. Ouvrez le vin, puis « Modifier ».</p>${manque.map((v) => rang(v)).join('')}</div>` : ''}</main>${nav('')}`;
+}
+
 // ---- Modifier ----
 function modifier(id) {
   const v = trouver(id);
@@ -482,14 +510,14 @@ function noter() {
   sessionStorage.setItem('chemin', JSON.stringify(chemin));
 }
 const ecran = (r) => (r || '').split('/')[1] || '';
-const PARENTS = { pays: ['cave', 'choisir', 'liste'], vin: ['', 'cave', 'liste', 'pays', 'offerts', 'recus', 'annees', 'accord'], annees: ['cave', 'reglages'], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['pays', 'choisir', 'sortir', 'proches', 'vin', 'accord'] };
+const PARENTS = { pays: ['cave', 'choisir', 'liste'], vin: ['', 'cave', 'liste', 'pays', 'offerts', 'recus', 'annees', 'resume', 'accord'], annees: ['cave', 'reglages'], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['pays', 'choisir', 'sortir', 'proches', 'vin', 'accord'] };
 function remonter(parents, defaut) {
   for (let i = ici - 1; i >= 0; i--) if (parents.includes(ecran(chemin[i])) && chemin[i] !== chemin[ici]) return history.go(i - ici);
   aller(defaut, true);
 }
 let tour = 0, urlPhoto, nouvelle = false;
 // Nouvelle version prête : on recharge, mais jamais pendant une saisie ou une photo.
-const recharger = () => { if (!nouvelle || recherches.size || !/^(#\/?((cave|liste|pays|vin|offerts|recus|annees)\b.*)?)?$/.test(location.hash) || document.querySelector('dialog')) return false; nouvelle = false; location.reload(); return true; };
+const recharger = () => { if (!nouvelle || recherches.size || !/^(#\/?((cave|liste|pays|vin|offerts|recus|annees|resume)\b.*)?)?$/.test(location.hash) || document.querySelector('dialog')) return false; nouvelle = false; location.reload(); return true; };
 async function afficher() {
   noter();
   if (recharger()) return;
@@ -499,7 +527,7 @@ async function afficher() {
   if (page !== 'fini') etat.fini = null;
   if (page !== 'accord') etat.conseil = '';
   if (page === 'liste' && !LISTES[arg]) return aller('#/', true);
-  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), pays: () => pays(arg, filtre), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, recus, annees, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
+  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), pays: () => pays(arg, filtre), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, recus, annees, resume, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
   if (moi !== tour) return;
   app.innerHTML = html;
   if (page === 'vin' && trouver(arg) && aChercher(trouver(arg))) IA.active().then((ia) => ia && moi === tour && chercher(arg)).catch(panne);
