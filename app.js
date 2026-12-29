@@ -2,6 +2,7 @@ import * as D from './donnees.js';
 import * as IA from './ia.js';
 import * as Lecture from './lecture.js';
 import { conseilSimple } from './accords.js';
+import * as C from './cepages.js';
 import { APPELLATIONS, PAYS, appellation, situer } from './appellations.js';
 
 const app = document.getElementById('app');
@@ -47,6 +48,48 @@ async function sauvegarder() {
   } catch (e) { etatSauvegarde = e instanceof TypeError ? '' : e.message; if (etatSauvegarde) avis(etatSauvegarde); }
 }
 
+// ---- Cépages ----
+// cepSource : 'etiquette', 'millesime', 'domaine' (trouvés), 'appellation' (estimation), '' (écrits à la main). cepVu : jour de la recherche.
+const cepages = (v) => v.cepages ?? C.habituels(v);
+const aChercher = (v) => !v.cepVu && (!v.cepages || (v.cepSource === 'etiquette' && v.cepages.some((c) => c.part == null)));
+const recherches = new Set(); // vins en cours de recherche
+function blocCepages(v, ia, message = '') {
+  const l = cepages(v), encours = recherches.has(v.id);
+  const site = /^https?:\/\//.test(v.cepLien || '') ? ` <a href="${h(v.cepLien)}" target="_blank" rel="noopener noreferrer">${h(new URL(v.cepLien).hostname.replace(/^www\./, ''))}</a>` : '';
+  const origine = !l.length ? '' : !v.cepages ? 'Estimation d’après l’appellation, à corriger avec « Modifier ».'
+    : { etiquette: 'Lu sur l’étiquette.', millesime: `Trouvé sur internet pour ${v.an} :${site}`, domaine: `Trouvé sur internet pour ce vin, sans précision ${v.an ? `pour ${v.an}` : 'd’année'} :${site}`, appellation: `Estimation d’après l’appellation, à corriger avec « Modifier ».${site}` }[v.cepSource] || '';
+  return `<h2>Cépages</h2>${l.length ? `<ul class="cepages">${l.map((c) => `<li><span>${h(c.nom)}</span><b>${c.part == null ? '' : C.pourcent(c.part)}</b>${c.part ? `<i style="width:${Math.min(100, c.part)}%"></i>` : ''}</li>`).join('')}</ul>` : encours ? '' : '<p>Non renseignés.</p>'}
+${encours ? '<p class="gris" role="status">Recherche sur internet…</p>' : `${origine ? `<p class="gris">${origine}</p>` : ''}${message ? `<p class="gris">${h(message)}</p>` : ''}${ia && (!l.length || !['', 'millesime'].includes(v.cepSource)) ? `<button class="lien" data-act="chercherCepages" data-id="${v.id}">${v.cepVu ? 'Chercher à nouveau' : 'Chercher sur internet'}</button>` : ''}${!ia && !v.cepages ? '<p class="gris">Avec Claude activé dans les réglages, l’application les cherche sur internet.</p>' : ''}`}`;
+}
+async function montrerCepages(id, message) {
+  const ia = await IA.active(), z = document.getElementById('cepages'), v = trouver(id);
+  if (z?.dataset.id === id && v) z.innerHTML = blocCepages(v, ia, message);
+}
+async function chercherCepages(id) {
+  if (recherches.has(id)) return;
+  recherches.add(id);
+  let message = '';
+  try {
+    await montrerCepages(id);
+    const avant = trouver(id), r = await IA.chercherCepages(avant), v = trouver(id);
+    // Le vin a pu être corrigé ou supprimé pendant la recherche : ce que la personne a écrit l'emporte.
+    if (v && IDENTITE.every((k) => (v[k] || '') === (avant[k] || '')) && v.cepSource === avant.cepSource && C.ecrire(v.cepages) === C.ecrire(avant.cepages)) {
+      const mieux = r.cepages.length && !(v.cepSource === 'etiquette' && r.source === 'appellation') && !(v.cepSource === 'domaine' && r.source === 'appellation');
+      await enregistrer({ ...v, cepVu: aujourdhui(), ...(mieux && { cepages: r.cepages, cepSource: r.source, cepLien: r.lien }) });
+      if (!mieux) message = 'La recherche n’a rien trouvé de plus précis.';
+    }
+  } catch (e) { message = e.message; } finally { recherches.delete(id); await montrerCepages(id, message); }
+}
+const IDENTITE = ['dom', 'app', 'an', 'col'];
+const champCepages = (l) => { const t = h(C.ecrire(l)); return `<label class="champ">Cépages<textarea name="cepages" rows="2" autocomplete="off" placeholder="Merlot 60 %, Cabernet franc 40 %">${t}</textarea></label><input type="hidden" name="cepInit" value="${t}">`; };
+// Complète le vin avec le champ « Cépages ». Texte inchangé : on garde ce qu'on savait, sauf si le vin lui-même a changé.
+function avecCepages(v, f, avant) {
+  const t = String(f.get('cepages')).replace(/\s+/g, ' ').trim();
+  if (t !== String(f.get('cepInit'))) { try { return { ...v, cepages: C.lire(t), cepSource: '', cepLien: '' }; } catch (e) { throw ['cepages', e.message]; } }
+  if (!avant || v.cepSource === '' || IDENTITE.every((k) => (v[k] || '') === (avant[k] || ''))) return v;
+  return { ...v, cepVu: undefined, ...(v.cepSource !== 'etiquette' && { cepages: undefined, cepSource: undefined, cepLien: undefined }) };
+}
+
 // ---- Écrans ----
 const cmp = (a, b, k) => (k === 'reg' ? ['pays', 'reg', 'app'].reduce((t, c) => t || (a[c] || 'zzz').localeCompare(b[c] || 'zzz', 'fr'), 0) : (k === 'prix' ? prix(a) ?? 1e9 : a[k] || 1e9) - (k === 'prix' ? prix(b) ?? 1e9 : b[k] || 1e9));
 const lieu = (v) => [v.reg, v.pays].filter((x, i, l) => x && l.indexOf(x) === i).join(', ');
@@ -65,7 +108,7 @@ ${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length >
 
 function resultats() {
   const mots = sans(etat.q).split(' ').filter(Boolean), k = etat.tri;
-  const l = enCave().filter((v) => { const t = sans([v.dom, v.app, v.reg, v.pays, v.col, v.an].join(' ')); return mots.every((m) => t.includes(m)); });
+  const l = enCave().filter((v) => { const t = sans([v.dom, v.app, v.reg, v.pays, v.col, v.an, C.ecrire(cepages(v))].join(' ')); return mots.every((m) => t.includes(m)); });
   if (!l.length) return `<p class="gris">${mots.length ? 'Aucun vin ne correspond.' : 'Votre cave est vide.'}</p>`;
   const cle = (v) => (k === 'col' ? LISTES[v.col] : k === 'reg' ? [v.pays, v.reg].filter(Boolean).join(' – ') || 'Non renseigné' : v[k] || (k === 'ideal' ? 'Année non renseignée' : 'Non renseigné'));
   const ordre = (a, b) => (k === 'col' ? IA.COULEURS.indexOf(a.col) - IA.COULEURS.indexOf(b.col) : cmp(a, b, k)) || cmp(a, b, 'an') || cmp(a, b, 'prix');
@@ -94,7 +137,7 @@ function liste(col, tri = 'an', sens = 1) {
 
 const detailLot = (l) => [['Quantité restante', bout(l.reste)], ['Emplacement', l.casier], [l.offert ? 'Valeur' : 'Prix par bouteille', euro(l.prix)], [l.offert ? 'Offert le' : 'Acheté le', jour(l.le)], [l.offert ? 'Offert par' : 'Lieu d’achat', l.offert ? l.par : l.ou]];
 const infos = (l) => `<dl class="infos">${l.filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`;
-function fiche(id) {
+async function fiche(id) {
   const v = trouver(id);
   if (!v) return perdu();
   const lots = v.lots.filter((l) => l.reste > 0), un = lots.length === 1;
@@ -103,6 +146,7 @@ function fiche(id) {
 <main style="padding-top:40px">${infos([['Pays', v.pays], ['Région', v.reg], ['Appellation', v.app], ['Couleur', v.col], ...(un ? [['En cave', bout(qte(v))], ...detailLot(lots[0]).slice(1)] : [['En cave', bout(qte(v))]])])}
 ${v.ideal ? `<div><h2>À boire idéalement en ${v.ideal}</h2>${pos == null ? '' : `<div class="frise" aria-hidden="true"><i style="left:${pos}%"></i></div><div class="ligne"><span>Dès ${v.de}</span><span>Jusqu’en ${v.a}</span></div>`}</div>` : ''}
 ${lots.length > 1 ? `<h2>Vos achats</h2>${lots.map((l) => `<section class="bloc">${infos(detailLot(l))}</section>`).join('')}` : ''}
+<section id="cepages" data-id="${v.id}">${blocCepages(v, await IA.active())}</section>
 <div class="bas">${qte(v) ? `<a class="btn" href="#/confirmer/${v.id}">Sortir une bouteille</a>` : ''}<button class="btn clair" data-act="ajouter" data-id="${v.id}">En ajouter</button><a class="lien" href="#/modifier/${v.id}">Modifier</a></div></main>`;
 }
 const perdu = () => `${tete('Vin introuvable')}<main><p>Ce vin n’est plus dans votre cave.</p><a class="btn" href="#/cave">Voir ma cave</a></main>`;
@@ -144,7 +188,8 @@ async function photoPrise(mode, source, l, H) {
     if (!lu.lisible) throw new Error('Je n’ai pas pu lire cette étiquette.'); }
   catch (e) { if (location.hash !== depart) return; avis(e.message); if (mode === 'entrer') { brouillon = { photo: petite }; return aller('#/verifier'); } return aller('#/choisir'); }
   if (location.hash !== depart) return; // l'écran a été quitté pendant la lecture
-  if (mode === 'entrer') { brouillon = { photo: petite, vin: lu, lu: true }; return aller('#/verifier'); }
+  if (mode === 'entrer') { try { lu.cepages = C.lire(lu.cepages); } catch { lu.cepages = []; }
+    brouillon = { photo: petite, vin: lu, lu: true }; return aller('#/verifier'); }
   const c = rapprocher(lu);
   if (c.length === 1) return aller(`#/confirmer/${c[0].id}`);
   etat.proches = c.map((v) => v.id); aller('#/proches');
@@ -171,7 +216,7 @@ function verifier() {
   if (!brouillon) { setTimeout(() => aller('#/entrer', true)); return ''; }
   const v = brouillon.vin || {};
   return `${tete(brouillon.lu ? 'Vérifier le vin' : 'Entrer un vin', '#/entrer')}<main><form id="entree" novalidate style="display:contents">${identite(v)}
-<div class="deux">${champ('an', 'Année', v.an, an)}${champ('prix', '<span id="lprix">Prix payé (€)</span>', '', 'inputmode="decimal" autocomplete="off"')}</div>${couleurs(v.col)}${prov({ le: aujourdhui() })}
+<div class="deux">${champ('an', 'Année', v.an, an)}${champ('prix', '<span id="lprix">Prix payé (€)</span>', '', 'inputmode="decimal" autocomplete="off"')}</div>${couleurs(v.col)}${champCepages(brouillon.id ? cepages(v) : v.cepages)}${prov({ le: aujourdhui() })}
 <div class="deux">${champ('ideal', 'À boire idéalement en', v.ideal, an)}${champ('casier', 'Emplacement', '', 'autocomplete="off"')}</div><input type="hidden" name="de" value="${h(v.de)}"><input type="hidden" name="a" value="${h(v.a)}">
 ${brouillon.lu && v.ideal ? '<p class="gris">Vérifiez ce qui a été lu. L’année idéale est une estimation.</p>' : ''}<div class="ligne"><b>Nombre de bouteilles</b>${pas(1, 999)}</div><div class="bas"><button class="btn">Ranger dans ma cave</button></div>${lieux()}</form></main>`;
 }
@@ -205,7 +250,9 @@ async function ranger(form) {
   // Vin reconnu tout seul : on garde ce qui était déjà écrit et on ne complète que les vides.
   if (deja && !brouillon.id) for (const k in v) if (deja[k]) v[k] = deja[k];
   const photo = brouillon.photo ? await D.ajouterPhoto(brouillon.photo) : null;
-  const s = await enregistrer(deja ? { ...deja, ...v, photo: photo || deja.photo, lots: [...deja.lots, lot] } : { id: D.id(), ...v, photo, lots: [lot], sorties: [] });
+  const base = deja ? { ...deja } : { id: D.id(), sorties: [], lots: [] };
+  if (!base.cepages && !brouillon.id && brouillon.vin?.cepages?.length) Object.assign(base, { cepages: brouillon.vin.cepages, cepSource: 'etiquette' });
+  const s = await enregistrer(avecCepages({ ...base, ...v, photo: photo || base.photo || null, lots: [...base.lots, lot] }, f, avant));
   brouillon = null; navigator.storage?.persist?.();
   fini('C’est rangé', `${bout(n)} de ${nomVin(s)} ${n > 1 ? 'ajoutées' : 'ajoutée'}. Votre cave en compte maintenant ${enCave().reduce((t, x) => t + qte(x), 0)}.`, () => enregistrer(avant ? { ...avant, maj: s.maj } : { ...s, sup: true }));
 }
@@ -250,7 +297,7 @@ function offerts() {
 function modifier(id) {
   const v = trouver(id);
   if (!v) return perdu();
-  return `${tete('Modifier', `#/vin/${id}`)}<main><form id="modif" data-id="${id}" novalidate style="display:contents">${identite(v)}${champ('an', 'Année', v.an, an)}${couleurs(v.col)}
+  return `${tete('Modifier', `#/vin/${id}`)}<main><form id="modif" data-id="${id}" novalidate style="display:contents">${identite(v)}${champ('an', 'Année', v.an, an)}${couleurs(v.col)}${champCepages(cepages(v))}
 <div class="trois" style="grid-template-columns:repeat(3,1fr)">${champ('de', 'À boire dès', v.de, an)}${champ('ideal', 'Idéal en', v.ideal, an)}${champ('a', 'Jusqu’en', v.a, an)}</div>
 ${v.lots.map((l, i) => `<section class="bloc"><h2>${v.lots.length > 1 ? `Achat ${i + 1}` : 'Provenance et stock'}</h2>${prov(l, `l${i}_`)}<div class="trois" style="grid-template-columns:repeat(3,1fr)">${champ(`l${i}_prix`, 'Prix (€)', l.prix == null ? '' : String(l.prix).replace('.', ','), 'inputmode="decimal"')}${champ(`l${i}_reste`, 'En cave', l.reste, 'inputmode="numeric"')}${champ(`l${i}_casier`, 'Emplacement', l.casier)}</div></section>`).join('')}
 <div class="bas"><button class="btn">Enregistrer</button><button type="button" class="btn clair" data-act="supprimer" data-id="${id}">Supprimer ce vin</button></div>${lieux()}</form></main>`;
@@ -262,7 +309,7 @@ async function appliquerModif(form) {
     if (r == null || !Number.isInteger(r)) throw [`l${i}_reste`, 'Écrivez le nombre de bouteilles en cave.'];
     return { ...l, ...lireLot(f, `l${i}_`), reste: r, n: Math.max(l.n, r) };
   });
-  await enregistrer({ ...v, ...lireVin(f), lots });
+  await enregistrer(avecCepages({ ...v, ...lireVin(f), lots }, f, v));
   avis('Modifications enregistrées.'); remonter(['vin'], `#/vin/${v.id}`);
 }
 
@@ -281,7 +328,7 @@ async function conseiller() {
   let r = [], note = '';
   if (await IA.active()) {
     z.innerHTML = '<div class="ligne" role="status" style="justify-content:flex-start"><div class="tourne" style="color:var(--vin);border-color:var(--trait);border-top-color:var(--vin)"></div>Je cherche dans votre cave…</div>';
-    try { r = await IA.conseiller(plat, l.map((v) => ({ id: v.id, domaine: v.dom, appellation: v.app, pays: v.pays, region: v.reg, couleur: v.col, annee: v.an, des: v.de, ideal: v.ideal, jusque: v.a, prix: prix(v) }))); }
+    try { r = await IA.conseiller(plat, l.map((v) => ({ id: v.id, domaine: v.dom, appellation: v.app, pays: v.pays, region: v.reg, couleur: v.col, annee: v.an, cepages: C.ecrire(cepages(v)), des: v.de, ideal: v.ideal, jusque: v.a, prix: prix(v) }))); }
     catch (e) { note = `${e.message} Voici un conseil plus simple.`; r = conseilSimple(plat, l); }
   } else { r = conseilSimple(plat, l); note = 'Conseil simple, d’après le type de plat.'; }
   if (moi !== demande) return;
@@ -298,15 +345,15 @@ async function reglages() {
   const version = ('caches' in window ? await caches.keys() : []).filter((x) => x.startsWith('cave-')).map((x) => +x.slice(5)).sort((x, y) => y - x)[0];
   return `${tete('Réglages')}<main><section class="bloc"><h2>Sauvegarde sur GitHub</h2>${g ? `<p>Active dans <strong>${h(g.depot)}</strong>.</p><p class="gris">${etatSauvegarde ? h(etatSauvegarde) : s ? 'Dernière sauvegarde : ' + new Date(s).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'Pas encore sauvegardé.'}</p><button class="btn clair" data-act="synchro">Sauvegarder maintenant</button><button class="lien" data-act="oublierGithub">Changer la clé</button>`
     : `<p class="gris">Vos vins et vos photos sont copiés dans votre espace privé.</p><form id="fgithub" style="display:contents">${champ('depot', 'Espace privé (compte/nom)', '', 'required placeholder="moncompte/cave-donnees" autocapitalize="off" autocomplete="off" spellcheck="false"')}${champ('cle', 'Clé GitHub', '', 'required type="password" autocomplete="off"')}<button class="btn">Activer la sauvegarde</button></form>`}</section>
-<section class="bloc"><h2>Lecture des étiquettes</h2><p>${ia?.cle ? '' : 'Gratuite : elle se fait dans votre téléphone, sans compte. Vos photos ne sont envoyées à aucun service de lecture.'}</p>${ia?.cle ? `<p>Claude est actif, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="btn clair" data-act="verifierIA">Vérifier la clé</button><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
+<section class="bloc"><h2>Lecture des étiquettes</h2><p>${ia?.cle ? '' : 'Gratuite : elle se fait dans votre téléphone, sans compte. Vos photos ne sont envoyées à aucun service de lecture.'}</p>${ia?.cle ? `<p>Claude est actif, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">Les cépages d’un vin sont cherchés sur internet la première fois que vous ouvrez sa fiche : 1 à 3 centimes par vin, une seule fois.</p><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="btn clair" data-act="verifierIA">Vérifier la clé</button><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
     : `<p class="gris">En option, Claude lit plus précisément et conseille un vin pour tous les plats. Ce service est payant à l’usage.</p><form id="fia" style="display:contents">${champ('cle', 'Clé Claude', '', 'required type="password" autocomplete="off"')}<label class="champ">Niveau<select name="modele">${Object.entries(IA.MODELES).map(([k, m]) => `<option value="${k}">${m.nom}</option>`).join('')}</select></label><button class="btn">Activer Claude</button></form>`}</section>
 <section class="bloc"><h2>Exporter</h2><p class="gris">Un fichier de toute votre cave, à ouvrir avec Excel.</p><button class="btn clair" data-act="exporter">Télécharger ma cave</button></section>${version ? `<p class="gris">Version ${version} de l’application</p>` : ''}</main>`;
 }
 function exporter() {
   // Une cellule qui commence par = + - @ serait lue comme une formule par Excel.
   const c = (x) => { let t = typeof x === 'number' ? String(x).replace('.', ',') : String(x ?? ''); if (typeof x === 'string' && /^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
-  const l = [['Domaine', 'Pays', 'Région', 'Appellation', 'Couleur', 'Année', 'À boire dès', 'Idéal en', 'Jusqu’en', 'En cave', 'Emplacement', 'Provenance', 'Date', 'Lieu ou personne', 'Prix ou valeur (€)']];
-  for (const v of vins.filter((x) => !x.sup)) for (const x of v.lots) l.push([v.dom, v.pays, v.reg, v.app, v.col, v.an, v.de, v.ideal, v.a, x.reste, x.casier, x.offert ? 'Offert' : 'Acheté', jour(x.le), x.offert ? x.par : x.ou, x.prix]);
+  const l = [['Domaine', 'Pays', 'Région', 'Appellation', 'Couleur', 'Année', 'Cépages', 'À boire dès', 'Idéal en', 'Jusqu’en', 'En cave', 'Emplacement', 'Provenance', 'Date', 'Lieu ou personne', 'Prix ou valeur (€)']];
+  for (const v of vins.filter((x) => !x.sup)) for (const x of v.lots) l.push([v.dom, v.pays, v.reg, v.app, v.col, v.an, C.ecrire(cepages(v)), v.de, v.ideal, v.a, x.reste, x.casier, x.offert ? 'Offert' : 'Acheté', jour(x.le), x.offert ? x.par : x.ou, x.prix]);
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + l.map((r) => r.map(c).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   a.download = `ma-cave-${aujourdhui()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 }
@@ -341,6 +388,7 @@ async function afficher() {
   const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
   if (moi !== tour) return;
   app.innerHTML = html;
+  if (page === 'vin' && trouver(arg) && aChercher(trouver(arg))) IA.active().then((ia) => ia && moi === tour && chercherCepages(arg)).catch(panne);
   const cle = ['vin', 'confirmer'].includes(page) && trouver(arg)?.photo;
   if (cle) D.photo(cle).then((b) => { const z = document.getElementById('visuel'); if (!b || !z || moi !== tour) return; URL.revokeObjectURL(urlPhoto); urlPhoto = URL.createObjectURL(b); const i = new Image(); i.alt = 'Photo de l’étiquette'; i.src = urlPhoto;
     const v = document.createElement('button'); v.dataset.act = 'agrandir'; v.setAttribute('aria-label', 'Voir l’étiquette en grand'); v.append(i); z.replaceChildren(v); }).catch(() => {});
@@ -379,6 +427,7 @@ const actions = {
   oublierGithub: async () => { await D.ecrire('github', null); etatSauvegarde = ''; afficher(); },
   verifierIA: async (b) => { b.disabled = true; b.textContent = 'Vérification…'; try { await IA.verifierCle(await D.lire('ia')); avis('La clé fonctionne.'); } catch (e) { avis(e.message); } finally { b.disabled = false; b.textContent = 'Vérifier la clé'; } },
   oublierIA: async () => { await D.ecrire('ia', null); afficher(); },
+  chercherCepages: (b) => chercherCepages(b.dataset.id),
   exporter,
 };
 function compter(d) {
