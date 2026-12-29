@@ -51,34 +51,104 @@ async function sauvegarder() {
 // ---- Cépages ----
 // cepSource : 'etiquette', 'millesime', 'domaine' (trouvés), 'appellation' (estimation), '' (écrits à la main). cepVu : jour de la recherche.
 const cepages = (v) => v.cepages ?? C.habituels(v);
-const aChercher = (v) => !v.cepVu && (!v.cepages || (v.cepSource === 'etiquette' && v.cepages.some((c) => c.part == null)));
+const complet = (v) => v.cepages.every((c) => c.part != null);
+const aChercher = (v) => (v.idealSource === 'estime' && v.an && !v.idealVu) || !v.cepVu && (!v.cepages || (v.cepSource === 'etiquette' && v.cepages.some((c) => c.part == null)));
 const recherches = new Set(); // vins en cours de recherche
+const lienSite = (u) => (/^https?:\/\//.test(u || '') ? ` <a href="${h(u)}" target="_blank" rel="noopener noreferrer">${h(new URL(u).hostname.replace(/^www\./, ''))}</a>` : '');
 function blocCepages(v, ia, message = '') {
   const l = cepages(v), encours = recherches.has(v.id);
-  const site = /^https?:\/\//.test(v.cepLien || '') ? ` <a href="${h(v.cepLien)}" target="_blank" rel="noopener noreferrer">${h(new URL(v.cepLien).hostname.replace(/^www\./, ''))}</a>` : '';
+  const site = lienSite(v.cepLien);
   const origine = !l.length ? '' : !v.cepages ? 'Estimation d’après l’appellation, à corriger avec « Modifier ».'
     : { etiquette: 'Lu sur l’étiquette.', millesime: `Trouvé sur internet pour ${v.an} :${site}`, domaine: `Trouvé sur internet pour ce vin, sans précision ${v.an ? `pour ${v.an}` : 'd’année'} :${site}`, appellation: `Estimation d’après l’appellation, à corriger avec « Modifier ».${site}` }[v.cepSource] || '';
   return `<h2>Cépages</h2>${l.length ? `<ul class="cepages">${l.map((c) => `<li><span>${h(c.nom)}</span><b>${c.part == null ? '' : C.pourcent(c.part)}</b>${c.part ? `<i style="width:${Math.min(100, c.part)}%"></i>` : ''}</li>`).join('')}</ul>` : encours ? '' : '<p>Non renseignés.</p>'}
 ${encours ? '<p class="gris" role="status">Recherche sur internet…</p>' : `${origine ? `<p class="gris">${origine}</p>` : ''}${message ? `<p class="gris">${h(message)}</p>` : ''}${ia && (!l.length || !['', 'millesime'].includes(v.cepSource)) ? `<button class="lien" data-act="chercherCepages" data-id="${v.id}">${v.cepVu ? 'Chercher à nouveau' : 'Chercher sur internet'}</button>` : ''}${!ia && !v.cepages ? '<p class="gris">Avec Claude activé dans les réglages, l’application les cherche sur internet.</p>' : ''}`}`;
 }
-async function montrerCepages(id, message) {
-  const ia = await IA.active(), z = document.getElementById('cepages'), v = trouver(id);
-  if (z?.dataset.id === id && v) z.innerHTML = blocCepages(v, ia, message);
+// ---- Année à boire ----
+// idealSource : 'estime' (pas encore vérifiée), 'internet' (vérifiée, voir idealLien), 'main' (écrite ou gardée par la personne), absent pour les vins d'avant la version 20.
+// propose : année trouvée qui attend l'accord de la personne. idealVu : jour de la vérification.
+const periode = (x) => `${x.ideal}${x.de && x.a ? ` (de ${x.de} à ${x.a})` : ''}`;
+const proposition = (v) => `<div class="note"><p>Année proposée : <b>${periode(v.propose)}</b>${v.ideal ? `, au lieu de ${v.ideal}` : ''}.</p><p class="gris">D’après${lienSite(v.propose.lien)}</p><div class="deux" style="margin-top:8px"><button class="btn" data-act="accepterAnnee" data-id="${v.id}">Accepter</button><button class="btn clair" data-act="garderAnnee" data-id="${v.id}">${v.ideal ? `Garder ${v.ideal}` : 'Refuser'}</button></div></div>`;
+function blocIdeal(v, ia) {
+  const pos = v.ideal && v.de && v.a > v.de ? Math.max(0, Math.min(100, ((v.ideal - v.de) / (v.a - v.de)) * 100)) : null;
+  const origine = !v.ideal ? '' : v.idealSource === 'internet' ? `Vérifié sur internet :${lienSite(v.idealLien)}` : v.idealSource === 'main' ? '' : v.idealVu ? 'Estimation : la recherche sur internet n’a pas donné d’année.' : 'Estimation, pas vérifiée sur internet.';
+  return `${v.ideal ? `<h2>À boire idéalement en ${v.ideal}</h2>${pos == null ? '' : `<div class="frise" aria-hidden="true"><i style="left:${pos}%"></i></div><div class="ligne"><span>Dès ${v.de}</span><span>Jusqu’en ${v.a}</span></div>`}` : ''}${origine ? `<p class="gris">${origine}</p>` : ''}${v.propose ? proposition(v)
+    : ia && v.an && !v.idealVu && !recherches.has(v.id) ? `<button class="lien" data-act="chercherCepages" data-id="${v.id}">Vérifier l’année sur internet</button>` : ''}`;
 }
-async function chercherCepages(id) {
-  if (recherches.has(id)) return;
+async function montrerInfos(id, message) {
+  const ia = await IA.active(), z = document.getElementById('cepages'), v = trouver(id);
+  if (z?.dataset.id === id && v) { z.innerHTML = blocCepages(v, ia, message); document.getElementById('ideal').innerHTML = blocIdeal(v, ia); }
+}
+const RANG = { millesime: 3, domaine: 2, etiquette: 1.5, appellation: 1 };
+// Une seule recherche par vin pour les cépages et l'année à boire. Rend le message d'erreur, ou ''.
+async function chercher(id, demande = false) {
+  if (recherches.has(id)) return '';
   recherches.add(id);
-  let message = '';
+  let message = '', erreur = '';
   try {
-    await montrerCepages(id);
-    const avant = trouver(id), r = await IA.chercherCepages(avant), v = trouver(id);
+    await montrerInfos(id);
+    const avant = trouver(id), r = await IA.chercher(avant), v = trouver(id);
     // Le vin a pu être corrigé ou supprimé pendant la recherche : ce que la personne a écrit l'emporte.
-    if (v && IDENTITE.every((k) => (v[k] || '') === (avant[k] || '')) && v.cepSource === avant.cepSource && C.ecrire(v.cepages) === C.ecrire(avant.cepages)) {
-      const mieux = r.cepages.length && !(v.cepSource === 'etiquette' && r.source === 'appellation') && !(v.cepSource === 'domaine' && r.source === 'appellation');
-      await enregistrer({ ...v, cepVu: aujourdhui(), ...(mieux && { cepages: r.cepages, cepSource: r.source, cepLien: r.lien }) });
-      if (!mieux) message = 'La recherche n’a rien trouvé de plus précis.';
+    if (v && IDENTITE.every((k) => (v[k] || '') === (avant[k] || ''))) {
+      const n = { ...v, cepVu: aujourdhui(), idealVu: aujourdhui() }, main = v.cepSource === '' && (v.cepages?.length || !demande);
+      const mieux = r.cepages.length && !main && v.cepSource === avant.cepSource && !(v.cepSource === 'etiquette' && complet(v)) && RANG[r.source] >= (RANG[v.cepSource] || 0);
+      if (mieux) Object.assign(n, { cepages: r.cepages, cepSource: r.source, cepLien: r.lien });
+      else if (!main && !(v.cepSource === 'etiquette' && complet(v))) message = 'La recherche n’a rien trouvé de plus précis.';
+      if (r.garde && v.ideal === avant.ideal && v.idealSource === avant.idealSource && (v.idealSource !== 'main' || demande)) {
+        const { lien, ...annees } = r.garde;
+        if (v.idealSource === 'estime' || v.ideal === annees.ideal) Object.assign(n, annees, { idealSource: 'internet', idealLien: lien, propose: undefined });
+        else n.propose = r.garde; // vin déjà en cave : la personne décide
+      }
+      await enregistrer(n);
     }
-  } catch (e) { message = e.message; } finally { recherches.delete(id); await montrerCepages(id, message); }
+  } catch (e) { message = erreur = e.message; } finally { recherches.delete(id); await montrerInfos(id, message); }
+  return erreur;
+}
+// Juste après le rangement : la vérification se fait pendant que l'écran « C'est rangé » est affiché, sans rien bloquer.
+async function verifierRange(id) {
+  if (!(await IA.active()) || !aChercher(trouver(id))) return;
+  const dire = (t) => { const z = document.getElementById('verif'); if (z?.dataset.id === id) z.textContent = t; };
+  dire('Je vérifie l’année à boire et les cépages sur internet…');
+  const erreur = await chercher(id), v = trouver(id);
+  dire(!v ? '' : erreur ? 'Je n’ai pas pu vérifier l’année à boire. Je réessaierai quand vous ouvrirez la fiche du vin.' : v.idealSource === 'internet' ? `Année à boire vérifiée sur internet : ${periode(v)}.` : v.ideal && v.idealSource === 'estime' ? `Je n’ai pas trouvé d’année sur internet : ${v.ideal} reste une estimation.` : '');
+}
+// ---- Vérifier les années des vins déjà en cave ----
+const aVerifier = () => enCave().filter((v) => v.an && !v.idealVu && !v.propose && v.idealSource !== 'main');
+const proposes = () => enCave().filter((v) => v.propose);
+let verification = null; // { total, fait, stop, message }
+const dollars = (x) => x.toLocaleString('fr-FR', { style: 'currency', currency: 'USD' });
+async function corpsAnnees() {
+  const l = aVerifier(), p = proposes(), t = verification;
+  const etape = t?.encours ? `<p role="status">Vérification en cours : ${t.fait} sur ${t.total}.</p><button class="btn clair" data-act="arreterAnnees">Arrêter</button>`
+    : !(await IA.active()) ? '<p>La vérification sur internet se fait avec Claude. <a href="#/reglages">Activer Claude dans les réglages</a></p>'
+    : l.length ? `<p>${l.length} vin${l.length > 1 ? 's ont une année' : ' a une année'} qui n’a pas été vérifiée. La recherche coûte 1 à 3 centimes par vin, soit au plus environ ${dollars(l.length * 0.03)}.</p><button class="btn" data-act="verifierAnnees">Vérifier ${l.length > 1 ? `mes ${l.length} vins` : 'ce vin'}</button>` : p.length ? '' : '<p>Toutes les années de votre cave sont vérifiées ou écrites par vous.</p>';
+  return `${etape}${t?.message ? `<p class="note">${h(t.message)}</p>` : ''}${p.length ? `<h2>À vous de choisir</h2>${p.map((v) => `<div>${rang(v)}${proposition(v)}</div>`).join('')}` : t && !t.encours && !t.message ? '<p class="gris">Aucune nouvelle année à vous proposer.</p>' : ''}`;
+}
+const annees = async () => `${tete('Années à boire')}<main id="annees">${await corpsAnnees()}</main>${nav('cave')}`;
+const majAnnees = async () => { const t = await corpsAnnees(), z = document.getElementById('annees'); if (z) z.innerHTML = t; };
+async function verifierAnnees() {
+  if (verification?.encours) return;
+  const l = aVerifier().map((v) => v.id), t = (verification = { total: l.length, fait: 0, encours: true, stop: false, message: '' });
+  await majAnnees();
+  for (const id of l) {
+    if (t.stop) break;
+    if (trouver(id)) { const e = await chercher(id); if (e && !/n’a rien donné|n’a pas abouti/.test(e)) { t.message = `${e} La vérification s’est arrêtée ; vous pouvez la reprendre.`; break; } }
+    t.fait++; await majAnnees();
+  }
+  t.encours = false; await majAnnees();
+}
+async function repondreAnnee(id, oui) {
+  const v = trouver(id);
+  if (!v?.propose) return;
+  const { lien, ...annees } = v.propose;
+  await enregistrer({ ...v, propose: undefined, ...(oui ? { ...annees, idealSource: 'internet', idealLien: lien } : { idealSource: 'main' }) });
+  avis(oui ? `C’est noté : à boire en ${annees.ideal}.` : 'L’année n’a pas changé.');
+  await majAnnees(); await montrerInfos(id);
+}
+// D'où vient l'année à boire après une saisie : changée par la personne, ou toujours une estimation à vérifier.
+function avecAnnee(v, avant, change) {
+  if (change) return { ...v, idealSource: v.ideal ? 'main' : 'estime', idealLien: '', idealVu: undefined, propose: undefined };
+  if (avant && !IDENTITE.every((k) => (v[k] || '') === (avant[k] || ''))) return { ...v, propose: undefined, ...(v.idealSource !== 'main' && { idealVu: undefined, ...(v.idealSource && { idealSource: 'estime', idealLien: '' }) }) };
+  return v;
 }
 const IDENTITE = ['dom', 'app', 'an', 'col'];
 const champCepages = (l) => { const t = h(C.ecrire(l)); return `<label class="champ">Cépages<textarea name="cepages" rows="2" autocomplete="off" placeholder="Merlot 60 %, Cabernet franc 40 %">${t}</textarea></label><input type="hidden" name="cepInit" value="${t}">`; };
@@ -144,7 +214,8 @@ function resultats() {
   }
   const cle = (v) => (k === 'col' ? LISTES[v.col] : v[k] || (k === 'ideal' ? 'Année non renseignée' : 'Non renseigné'));
   const ordre = (a, b) => (k === 'col' ? IA.COULEURS.indexOf(a.col) - IA.COULEURS.indexOf(b.col) : cmp(a, b, k)) || cmp(a, b, 'an') || cmp(a, b, 'prix');
-  return [...grouper(l.sort(ordre), cle)].map(([n, vs]) => groupe(k === 'ideal' && +n ? 'À boire en ' + n : n, vs, lien)).join('');
+  const verif = k === 'ideal' && !etat.sortie && !mots.length && (aVerifier().length || proposes().length) ? '<a class="btn clair" href="#/annees">Vérifier les années sur internet</a>' : '';
+  return verif + [...grouper(l.sort(ordre), cle)].map(([n, vs]) => groupe(k === 'ideal' && +n ? 'À boire en ' + n : n, vs, lien)).join('');
 }
 function cave(tri, sortie = false) {
   if (tri) etat.tri = tri;
@@ -170,13 +241,12 @@ const infos = (l) => `<dl class="infos">${l.filter(([, v]) => v).map(([k, v]) =>
 async function fiche(id) {
   const v = trouver(id);
   if (!v) return perdu();
-  const lots = v.lots.filter((l) => l.reste > 0), un = lots.length === 1;
-  const pos = v.ideal && v.de && v.a > v.de ? Math.max(0, Math.min(100, ((v.ideal - v.de) / (v.a - v.de)) * 100)) : null;
+  const lots = v.lots.filter((l) => l.reste > 0), un = lots.length === 1, ia = await IA.active();
   return `<section class="fiche-haut sombre"><button class="rond" data-act="retour" aria-label="Retour">${ic('retour')}</button><div class="visuel" id="visuel">${bouteille(v.col, 72)}</div><div><h1>${h(v.app || v.dom)}</h1><div class="an">${v.an || ''}</div><div>${v.app ? h(v.dom) : ''}</div></div></section>
 <main style="padding-top:40px">${infos([['Pays', v.pays], ['Région', v.reg], ['Appellation', v.app], ['Couleur', v.col], ...(un ? [['En cave', bout(qte(v))], ...detailLot(lots[0]).slice(1)] : [['En cave', bout(qte(v))]])])}
-${v.ideal ? `<div><h2>À boire idéalement en ${v.ideal}</h2>${pos == null ? '' : `<div class="frise" aria-hidden="true"><i style="left:${pos}%"></i></div><div class="ligne"><span>Dès ${v.de}</span><span>Jusqu’en ${v.a}</span></div>`}</div>` : ''}
+<section id="ideal">${blocIdeal(v, ia)}</section>
 ${lots.length > 1 ? `<h2>Vos achats</h2>${lots.map((l) => `<section class="bloc">${infos(detailLot(l))}</section>`).join('')}` : ''}
-<section id="cepages" data-id="${v.id}">${blocCepages(v, await IA.active())}</section>
+<section id="cepages" data-id="${v.id}">${blocCepages(v, ia)}</section>
 <div class="bas">${qte(v) ? `<a class="btn" href="#/confirmer/${v.id}">Sortir une bouteille</a>` : ''}<button class="btn clair" data-act="ajouter" data-id="${v.id}">En ajouter</button><a class="lien" href="#/modifier/${v.id}">Modifier</a></div></main>`;
 }
 const perdu = () => `${tete('Vin introuvable')}<main><p>Ce vin n’est plus dans votre cave.</p><a class="btn" href="#/cave">Voir ma cave</a></main>`;
@@ -282,9 +352,13 @@ async function ranger(form) {
   const photo = brouillon.photo ? await D.ajouterPhoto(brouillon.photo) : null;
   const base = deja ? { ...deja } : { id: D.id(), sorties: [], lots: [] };
   if (!base.cepages && !brouillon.id && brouillon.vin?.cepages?.length) Object.assign(base, { cepages: brouillon.vin.cepages, cepSource: 'etiquette' });
-  const s = await enregistrer(avecCepages({ ...base, ...v, photo: photo || base.photo || null, lots: [...base.lots, lot] }, f, avant));
+  // Un vin déjà connu garde son année et son origine ; sinon on retient si l'année vient de la personne ou d'une estimation.
+  const lue = brouillon.vin?.ideal ?? null, changee = lireAnnee(f.get('ideal')) !== lue, garde = deja && (brouillon.id ? !changee : deja.ideal);
+  if (!garde) Object.assign(base, { idealSource: changee && v.ideal ? 'main' : 'estime', idealLien: '', idealVu: undefined, propose: undefined });
+  const s = await enregistrer(avecAnnee(avecCepages({ ...base, ...v, photo: photo || base.photo || null, lots: [...base.lots, lot] }, f, avant), brouillon.id ? avant : null, false));
   brouillon = null; navigator.storage?.persist?.();
-  fini('C’est rangé', `${bout(n)} de ${nomVin(s)} ${n > 1 ? 'ajoutées' : 'ajoutée'}. Votre cave en compte maintenant ${enCave().reduce((t, x) => t + qte(x), 0)}.`, () => enregistrer(avant ? { ...avant, maj: s.maj } : { ...s, sup: true }));
+  fini('C’est rangé', `${bout(n)} de ${nomVin(s)} ${n > 1 ? 'ajoutées' : 'ajoutée'}. Votre cave en compte maintenant ${enCave().reduce((t, x) => t + qte(x), 0)}.`, () => enregistrer(avant ? { ...avant, maj: s.maj } : { ...s, sup: true }), s.id);
+  verifierRange(s.id).catch(console.error);
 }
 
 // ---- Sortie ----
@@ -310,10 +384,10 @@ async function sortir(form) {
   const r = qte(s);
   fini(offert ? 'Beau cadeau' : 'Bonne dégustation', `${offert ? `Noté dans vos vins offerts, pour ${a}.` : 'L’inventaire est à jour.'} ${r ? `Il vous reste ${bout(r)}` : 'Il ne vous reste plus de bouteille'} de ${nomVin(v)}.`, () => enregistrer({ ...v, maj: s.maj }));
 }
-function fini(titre, message, annuler) {
-  etat.fini = { titre, message, annuler }; aller('#/fini', true);
+function fini(titre, message, annuler, verif) {
+  etat.fini = { titre, message, annuler, verif }; aller('#/fini', true);
 }
-const ecranFini = () => { if (!etat.fini) { setTimeout(() => aller('#/', true)); return ''; } return `<div class="plein sombre">${ic('ok', 64)}<h1>${etat.fini.titre}</h1><p>${h(etat.fini.message)}</p><a class="btn blanc" href="#/">Retour à l’accueil</a><button class="lien" data-act="annuler">Annuler</button></div>`; };
+const ecranFini = () => { if (!etat.fini) { setTimeout(() => aller('#/', true)); return ''; } return `<div class="plein sombre">${ic('ok', 64)}<h1>${etat.fini.titre}</h1><p>${h(etat.fini.message)}</p>${etat.fini.verif ? `<p id="verif" role="status" data-id="${etat.fini.verif}" style="font-size:16px"></p>` : ''}<a class="btn blanc" href="#/">Retour à l’accueil</a><button class="lien" data-act="annuler">Annuler</button></div>`; };
 
 // ---- Vins offerts ----
 const cadeaux = () => vins.flatMap((v) => (v.sorties || []).filter((s) => s.offert).map((s) => ({ v, s }))).sort((x, y) => (y.s.le || '').localeCompare(x.s.le || ''));
@@ -347,7 +421,8 @@ async function appliquerModif(form) {
     if (r == null || !Number.isInteger(r)) throw [`l${i}_reste`, 'Écrivez le nombre de bouteilles en cave.'];
     return { ...l, ...lireLot(f, `l${i}_`), reste: r, n: Math.max(l.n, r) };
   });
-  await enregistrer(avecCepages({ ...v, ...lireVin(f), lots }, f, v));
+  const lu = lireVin(f);
+  await enregistrer(avecAnnee(avecCepages({ ...v, ...lu, lots }, f, v), v, ['de', 'ideal', 'a'].some((k) => (lu[k] || null) !== (v[k] || null))));
   avis('Modifications enregistrées.'); remonter(['vin'], `#/vin/${v.id}`);
 }
 
@@ -383,7 +458,7 @@ async function reglages() {
   const version = ('caches' in window ? await caches.keys() : []).filter((x) => x.startsWith('cave-')).map((x) => +x.slice(5)).sort((x, y) => y - x)[0];
   return `${tete('Réglages')}<main><section class="bloc"><h2>Sauvegarde sur GitHub</h2>${g ? `<p>Active dans <strong>${h(g.depot)}</strong>.</p><p class="gris">${etatSauvegarde ? h(etatSauvegarde) : s ? 'Dernière sauvegarde : ' + new Date(s).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'Pas encore sauvegardé.'}</p><button class="btn clair" data-act="synchro">Sauvegarder maintenant</button><button class="lien" data-act="oublierGithub">Changer la clé</button>`
     : `<p class="gris">Vos vins et vos photos sont copiés dans votre espace privé.</p><form id="fgithub" style="display:contents">${champ('depot', 'Espace privé (compte/nom)', '', 'required placeholder="moncompte/cave-donnees" autocapitalize="off" autocomplete="off" spellcheck="false"')}${champ('cle', 'Clé GitHub', '', 'required type="password" autocomplete="off"')}<button class="btn">Activer la sauvegarde</button></form>`}</section>
-<section class="bloc"><h2>Lecture des étiquettes</h2><p>${ia?.cle ? '' : 'Gratuite : elle se fait dans votre téléphone, sans compte. Vos photos ne sont envoyées à aucun service de lecture.'}</p>${ia?.cle ? `<p>Claude est actif, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">Les cépages d’un vin sont cherchés sur internet la première fois que vous ouvrez sa fiche : 1 à 3 centimes par vin, une seule fois.</p><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="btn clair" data-act="verifierIA">Vérifier la clé</button><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
+<section class="bloc"><h2>Lecture des étiquettes</h2><p>${ia?.cle ? '' : 'Gratuite : elle se fait dans votre téléphone, sans compte. Vos photos ne sont envoyées à aucun service de lecture.'}</p>${ia?.cle ? `<p>Claude est actif, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">L’année à boire et les cépages sont cherchés sur internet quand vous rangez un vin : 1 à 3 centimes par vin.</p><a class="lien" href="#/annees">Vérifier les années des vins déjà en cave</a><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="btn clair" data-act="verifierIA">Vérifier la clé</button><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
     : `<p class="gris">En option, Claude lit plus précisément et conseille un vin pour tous les plats. Ce service est payant à l’usage.</p><form id="fia" style="display:contents">${champ('cle', 'Clé Claude', '', 'required type="password" autocomplete="off"')}<label class="champ">Niveau<select name="modele">${Object.entries(IA.MODELES).map(([k, m]) => `<option value="${k}">${m.nom}</option>`).join('')}</select></label><button class="btn">Activer Claude</button></form>`}</section>
 <section class="bloc"><h2>Exporter</h2><p class="gris">Un fichier de toute votre cave, à ouvrir avec Excel.</p><button class="btn clair" data-act="exporter">Télécharger ma cave</button></section>${version ? `<p class="gris">Version ${version} de l’application</p>` : ''}</main>`;
 }
@@ -406,14 +481,14 @@ function noter() {
   sessionStorage.setItem('chemin', JSON.stringify(chemin));
 }
 const ecran = (r) => (r || '').split('/')[1] || '';
-const PARENTS = { pays: ['cave', 'choisir', 'liste'], vin: ['', 'cave', 'liste', 'pays', 'offerts', 'recus', 'accord'], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['pays', 'choisir', 'sortir', 'proches', 'vin', 'accord'] };
+const PARENTS = { pays: ['cave', 'choisir', 'liste'], vin: ['', 'cave', 'liste', 'pays', 'offerts', 'recus', 'annees', 'accord'], annees: ['cave', 'reglages'], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['pays', 'choisir', 'sortir', 'proches', 'vin', 'accord'] };
 function remonter(parents, defaut) {
   for (let i = ici - 1; i >= 0; i--) if (parents.includes(ecran(chemin[i])) && chemin[i] !== chemin[ici]) return history.go(i - ici);
   aller(defaut, true);
 }
 let tour = 0, urlPhoto, nouvelle = false;
 // Nouvelle version prête : on recharge, mais jamais pendant une saisie ou une photo.
-const recharger = () => { if (!nouvelle || !/^(#\/?((cave|liste|pays|vin|offerts|recus)\b.*)?)?$/.test(location.hash) || document.querySelector('dialog')) return false; nouvelle = false; location.reload(); return true; };
+const recharger = () => { if (!nouvelle || recherches.size || !/^(#\/?((cave|liste|pays|vin|offerts|recus|annees)\b.*)?)?$/.test(location.hash) || document.querySelector('dialog')) return false; nouvelle = false; location.reload(); return true; };
 async function afficher() {
   noter();
   if (recharger()) return;
@@ -423,10 +498,10 @@ async function afficher() {
   if (page !== 'fini') etat.fini = null;
   if (page !== 'accord') etat.conseil = '';
   if (page === 'liste' && !LISTES[arg]) return aller('#/', true);
-  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), pays: () => pays(arg, filtre), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, recus, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
+  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), pays: () => pays(arg, filtre), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, recus, annees, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
   if (moi !== tour) return;
   app.innerHTML = html;
-  if (page === 'vin' && trouver(arg) && aChercher(trouver(arg))) IA.active().then((ia) => ia && moi === tour && chercherCepages(arg)).catch(panne);
+  if (page === 'vin' && trouver(arg) && aChercher(trouver(arg))) IA.active().then((ia) => ia && moi === tour && chercher(arg)).catch(panne);
   const cle = ['vin', 'confirmer'].includes(page) && trouver(arg)?.photo;
   if (cle) D.photo(cle).then((b) => { const z = document.getElementById('visuel'); if (!b || !z || moi !== tour) return; URL.revokeObjectURL(urlPhoto); urlPhoto = URL.createObjectURL(b); const i = new Image(); i.alt = 'Photo de l’étiquette'; i.src = urlPhoto;
     const v = document.createElement('button'); v.dataset.act = 'agrandir'; v.setAttribute('aria-label', 'Voir l’étiquette en grand'); v.append(i); z.replaceChildren(v); }).catch(() => {});
@@ -465,7 +540,9 @@ const actions = {
   oublierGithub: async () => { await D.ecrire('github', null); etatSauvegarde = ''; afficher(); },
   verifierIA: async (b) => { b.disabled = true; b.textContent = 'Vérification…'; try { await IA.verifierCle(await D.lire('ia')); avis('La clé fonctionne.'); } catch (e) { avis(e.message); } finally { b.disabled = false; b.textContent = 'Vérifier la clé'; } },
   oublierIA: async () => { await D.ecrire('ia', null); afficher(); },
-  chercherCepages: (b) => chercherCepages(b.dataset.id),
+  chercherCepages: (b) => chercher(b.dataset.id, true),
+  verifierAnnees, arreterAnnees: (b) => { verification.stop = true; b.disabled = true; b.textContent = 'J’arrête après ce vin…'; },
+  accepterAnnee: (b) => repondreAnnee(b.dataset.id, true), garderAnnee: (b) => repondreAnnee(b.dataset.id, false),
   exporter,
 };
 function compter(d) {
