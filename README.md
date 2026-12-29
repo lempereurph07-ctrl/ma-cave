@@ -6,6 +6,7 @@ Application installable (PWA) pour tenir l'inventaire d'une cave. Aucun outil de
 - `donnees.js` : copie locale (IndexedDB) et sauvegarde dans un dépôt GitHub **privé** séparé
 - `lecture.js` et `vendor/lecture/` : lecture gratuite des étiquettes dans le téléphone (PP-OCRv6 et ONNX Runtime)
 - `appellations.js` : régions, couleurs et durées de garde indicatives
+- `achats.js` : réunit les achats d'un même vin faits le même jour
 - `cepages.js` : assemblage habituel par appellation, lecture du champ « Cépages »
 - `ia.js` : lecture plus précise, accords et recherche des cépages sur internet avec l'API Claude (facultatif, payant)
 - `accords.js` : conseil simple, sans IA

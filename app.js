@@ -3,6 +3,7 @@ import * as IA from './ia.js';
 import * as Lecture from './lecture.js';
 import { conseilSimple } from './accords.js';
 import * as C from './cepages.js';
+import { fusionner } from './achats.js';
 import { APPELLATIONS, PAYS, appellation, situer } from './appellations.js';
 
 const app = document.getElementById('app');
@@ -35,8 +36,8 @@ const prix = (v) => { const p = v.lots.filter((l) => l.reste > 0 && l.prix != nu
 const enCave = () => vins.filter((v) => !v.sup && qte(v) > 0);
 const trouver = (id) => vins.find((v) => v.id === id && !v.sup);
 const nomVin = (v) => [v.app || v.dom, v.an].filter(Boolean).join(' ');
-const charger = async () => { vins = (await D.tousLesVins()).map(situer); };
-const enregistrer = async (v) => { const s = await D.enregistrer(v); await charger(); planifier(); return s; };
+const charger = async () => { vins = (await D.tousLesVins()).map((v) => fusionner(situer(v))); };
+const enregistrer = async (v) => { const s = await D.enregistrer(fusionner(v)); await charger(); planifier(); return s; };
 let minuteur;
 const planifier = () => { clearTimeout(minuteur); minuteur = setTimeout(sauvegarder, 1200); };
 async function sauvegarder() {
