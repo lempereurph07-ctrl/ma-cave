@@ -178,7 +178,7 @@ async function accueil() {
 <main>${!g ? '<p class="note">Vos vins ne sont enregistrés que sur ce téléphone. <a href="#/reglages">Activer la sauvegarde</a></p>' : etatSauvegarde ? `<p class="note">${h(etatSauvegarde)} <a href="#/reglages">Ouvrir les réglages</a></p>` : ''}
 <div class="deux"><a class="grand" href="#/entrer">${ic('entrer', 26)}Entrer un vin</a><a class="grand clair" href="#/sortir">${ic('sortir', 26)}Sortir un vin</a></div>
 <a class="plat" href="#/accord">${ic('accord', 28)}<span><b>Que mangez-vous ?</b>Trouver le bon vin dans ma cave</span>${ic('suite', 20)}</a>
-${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/cave/ideal">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}<a class="rang" href="#/offerts">${ic('cadeau')}<span><b>Vins offerts</b></span><span class="gris" style="flex:none">${bout(cadeaux().reduce((t, x) => t + x.s.n, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/recus">${ic('entrer')}<span><b>Vins reçus</b></span><span class="gris" style="flex:none">${bout(cadeauxRecus().reduce((t, x) => t + x.l.n, 0))}</span>${ic('suite', 20)}</a></main>${nav('')}`;
+${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/cave/ideal">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}<a class="rang" href="#/offerts">${ic('cadeau')}<span><b>Vins offerts</b></span><span class="gris" style="flex:none">${bout(cadeaux().reduce((t, x) => t + x.s.n, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/recus">${ic('entrer')}<span><b>Vins reçus</b></span><span class="gris" style="flex:none">${bout(cadeauxRecus().reduce((t, x) => t + x.l.reste, 0))}</span>${ic('suite', 20)}</a></main>${nav('')}`;
 }
 
 // ---- Origine : d'abord les pays, puis dans un pays les régions et leurs appellations, les plus jeunes millésimes en premier ----
@@ -398,12 +398,12 @@ function offerts() {
   return `${tete('Vins offerts')}<main>${l.length ? `<p class="gris">${bout(l.reduce((t, x) => t + x.s.n, 0))}, du cadeau le plus récent au plus ancien</p><div>${l.map(ligne).join('')}</div>` : '<p>Vous n’avez encore offert aucun vin. À la sortie d’une bouteille, répondez « Oui » à « Pour offrir ? » et elle apparaîtra ici.</p>'}</main>${nav('cave')}`;
 }
 
-// ---- Vins reçus en cadeau : les entrées notées « Offert », même si la bouteille est déjà bue ----
-const cadeauxRecus = () => vins.filter((v) => !v.sup).flatMap((v) => v.lots.filter((l) => l.offert).map((l) => ({ v, l }))).sort((x, y) => (y.l.le || '').localeCompare(x.l.le || ''));
+// ---- Vins reçus en cadeau : les entrées notées « Offert » dont il reste des bouteilles ----
+const cadeauxRecus = () => vins.filter((v) => !v.sup).flatMap((v) => v.lots.filter((l) => l.offert && l.reste > 0).map((l) => ({ v, l }))).sort((x, y) => (y.l.le || '').localeCompare(x.l.le || ''));
 function recus() {
   const l = cadeauxRecus();
-  const ligne = ({ v, l: x }) => `<a class="rang" href="#/vin/${v.id}">${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>${h([x.par && `De ${x.par}`, x.le && `${x.par ? 'le' : 'Le'} ${jour(x.le)}`].filter(Boolean).join(', '))}</small></span><span class="fin"><b>${x.n}</b><small>${x.reste === x.n ? 'en cave' : x.reste ? `dont ${x.reste} en cave` : `plus en cave`}</small></span></a>`;
-  return `${tete('Vins reçus')}<main>${l.length ? `<p class="gris">${bout(l.reduce((t, x) => t + x.l.n, 0))}, du cadeau le plus récent au plus ancien</p><div>${l.map(ligne).join('')}</div>` : '<p>Aucun vin reçu en cadeau pour le moment. Quand vous entrez un vin, choisissez « Offert » et il apparaîtra ici.</p>'}</main>${nav('')}`;
+  const ligne = ({ v, l: x }) => `<a class="rang" href="#/vin/${v.id}">${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>${h([x.par && `De ${x.par}`, x.le && `${x.par ? 'le' : 'Le'} ${jour(x.le)}`].filter(Boolean).join(', '))}</small></span><span class="fin"><b>${x.reste}</b><small>en cave</small></span></a>`;
+  return `${tete('Vins reçus')}<main>${l.length ? `<p class="gris">${bout(l.reduce((t, x) => t + x.l.reste, 0))}, du cadeau le plus récent au plus ancien</p><div>${l.map(ligne).join('')}</div>` : '<p>Aucun vin reçu en cadeau dans votre cave pour le moment. Quand vous entrez un vin, choisissez « Offert » et il apparaîtra ici.</p>'}</main>${nav('')}`;
 }
 
 // ---- Modifier ----
