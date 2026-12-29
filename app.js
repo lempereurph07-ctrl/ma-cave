@@ -93,7 +93,11 @@ function avecCepages(v, f, avant) {
 // ---- Écrans ----
 const cmp = (a, b, k) => (k === 'prix' ? prix(a) ?? 1e9 : a[k] || 1e9) - (k === 'prix' ? prix(b) ?? 1e9 : b[k] || 1e9);
 const lieu = (v) => [v.reg, v.pays].filter((x, i, l) => x && l.indexOf(x) === i).join(', ');
-const rang = (v, lien = `#/vin/${v.id}`) => `<a class="rang" href="${lien}">${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>${h([v.pays === 'France' && v.reg ? v.reg : lieu(v), v.ideal && `à boire en ${v.ideal}`].filter(Boolean).join(', '))}</small></span><span class="fin"><b>${prix(v) == null ? qte(v) : euro(prix(v))}</b><small>${prix(v) == null ? 'en cave' : qte(v) + ' en cave'}</small></span></a>`;
+// La quantité et l'année à boire ressortent ; le prix ne passe devant que dans le tri par prix.
+const rang = (v, lien = `#/vin/${v.id}`, parPrix = false) => {
+  const p = euro(prix(v)), ou = v.pays === 'France' && v.reg ? v.reg : lieu(v);
+  return `<a class="rang" href="${lien}">${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>${h(ou)}${v.ideal ? `${ou ? ', ' : ''}<strong>à boire en ${v.ideal}</strong>` : ''}</small></span><span class="fin">${parPrix && p ? `<b>${p}</b><small>${qte(v)} en cave</small>` : `<b>${qte(v)}</b><small>en cave</small>${p ? `<small>${p}</small>` : ''}`}</span></a>`;
+};
 
 async function accueil() {
   const l = enCave(), a = l.filter((v) => v.ideal && v.ideal <= AN).sort((x, y) => (x.a || 9999) - (y.a || 9999));
@@ -154,7 +158,7 @@ function liste(col, tri = 'an', sens = 1) {
   etat.liste = { col, tri, sens };
   return `<header class="tete c-${col}"><a class="rond" href="#/" data-act="retour" aria-label="Retour">${ic('retour')}</a><h1>${LISTES[col]}</h1><span>${bout(l.reduce((t, v) => t + qte(v), 0))}</span></header>
 <div class="barre"><span class="gris">Trier par</span><div class="choix">${[['an', 'Année'], ['prix', 'Prix'], ['reg', 'Origine'], ['ideal', 'À boire']].map(([c, t]) => `<button data-act="trier" data-k="${c}" aria-pressed="${k === c}">${t}${k === c ? (sens > 0 ? ' ↑' : ' ↓') : ''}</button>`).join('')}</div><p class="gris">${ORDRES[k][sens > 0 ? 0 : 1]}</p></div>
-<main>${(k === 'reg' ? ecranPays(l, col, sens) : l.map((v) => rang(v)).join('')) || '<p class="gris">Aucune bouteille pour le moment.</p>'}</main>${nav('cave')}`;
+<main>${(k === 'reg' ? ecranPays(l, col, sens) : l.map((v) => rang(v, undefined, k === 'prix')).join('')) || '<p class="gris">Aucune bouteille pour le moment.</p>'}</main>${nav('cave')}`;
 }
 
 const detailLot = (l) => [['Quantité restante', bout(l.reste)], ['Emplacement', l.casier], [l.offert ? 'Valeur' : 'Prix par bouteille', euro(l.prix)], [l.offert ? 'Offert le' : 'Acheté le', jour(l.le)], [l.offert ? 'Offert par' : 'Lieu d’achat', l.offert ? l.par : l.ou]];
