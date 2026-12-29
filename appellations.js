@@ -16,7 +16,7 @@ Bourgogne|Crémant de Bourgogne|Bulles|0,1,3
 Bourgogne|Bourgogne||2,4,6
 Beaujolais|Morgon,Moulin-à-Vent,Fleurie,Juliénas,Chénas,Côte de Brouilly,Brouilly,Chiroubles,Régnié,Saint-Amour|Rouge|2,4,8
 Beaujolais|Beaujolais-Villages,Beaujolais Nouveau,Beaujolais|Rouge|0,1,3
-Loire|Chinon,Bourgueil,Saint-Nicolas-de-Bourgueil,Saumur-Champigny|Rouge|2,5,10
+Loire|Chinon,Bourgueil,Saint-Nicolas-de-Bourgueil,Saumur-Champigny|Rouge|1,3,8
 Loire|Sancerre,Pouilly-Fumé,Menetou-Salon,Quincy,Reuilly|Blanc|1,3,5
 Loire|Muscadet Sèvre et Maine,Muscadet,Touraine,Cheverny|Blanc|0,2,4
 Loire|Vouvray,Montlouis-sur-Loire,Savennières,Saumur,Jasnières|Blanc|2,5,12
