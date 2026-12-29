@@ -146,14 +146,14 @@ function cave(tri, sortie = false) {
 <main id="resultats">${resultats()}</main>${nav(sortie ? 'sortir' : 'cave')}`;
 }
 
-const ORDRES = { an: ['Du plus ancien au plus récent, puis du moins cher au plus cher', 'Du plus récent au plus ancien, puis du moins cher au plus cher'], prix: ['Du moins cher au plus cher', 'Du plus cher au moins cher'], reg: ['Par pays, de A à Z', 'Par pays, de Z à A'] };
+const ORDRES = { an: ['Du plus ancien au plus récent, puis du moins cher au plus cher', 'Du plus récent au plus ancien, puis du moins cher au plus cher'], prix: ['Du moins cher au plus cher', 'Du plus cher au moins cher'], ideal: ['Les vins à boire en priorité d’abord', 'Les vins à garder le plus longtemps d’abord'], reg: ['Par pays, de A à Z', 'Par pays, de Z à A'] };
 function liste(col, tri = 'an', sens = 1) {
   const l = enCave().filter((v) => v.col === col), k = tri;
   const vide = (v) => (k === 'prix' ? prix(v) == null : !v[k]); // non renseigné : toujours en dernier
   l.sort((a, b) => vide(a) - vide(b) || sens * cmp(a, b, k) || cmp(a, b, 'an') || cmp(a, b, 'prix'));
   etat.liste = { col, tri, sens };
   return `<header class="tete c-${col}"><a class="rond" href="#/" data-act="retour" aria-label="Retour">${ic('retour')}</a><h1>${LISTES[col]}</h1><span>${bout(l.reduce((t, v) => t + qte(v), 0))}</span></header>
-<div class="barre"><span class="gris">Trier par</span><div class="choix">${[['an', 'Année'], ['prix', 'Prix'], ['reg', 'Origine']].map(([c, t]) => `<button data-act="trier" data-k="${c}" aria-pressed="${k === c}">${t}${k === c ? (sens > 0 ? ' ↑' : ' ↓') : ''}</button>`).join('')}</div><p class="gris">${ORDRES[k][sens > 0 ? 0 : 1]}</p></div>
+<div class="barre"><span class="gris">Trier par</span><div class="choix">${[['an', 'Année'], ['prix', 'Prix'], ['reg', 'Origine'], ['ideal', 'À boire']].map(([c, t]) => `<button data-act="trier" data-k="${c}" aria-pressed="${k === c}">${t}${k === c ? (sens > 0 ? ' ↑' : ' ↓') : ''}</button>`).join('')}</div><p class="gris">${ORDRES[k][sens > 0 ? 0 : 1]}</p></div>
 <main>${(k === 'reg' ? ecranPays(l, col, sens) : l.map((v) => rang(v)).join('')) || '<p class="gris">Aucune bouteille pour le moment.</p>'}</main>${nav('cave')}`;
 }
 
