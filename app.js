@@ -98,7 +98,7 @@ const rang = (v, lien = `#/vin/${v.id}`) => `<a class="rang" href="${lien}">${bo
 async function accueil() {
   const l = enCave(), a = l.filter((v) => v.ideal && v.ideal <= AN).sort((x, y) => (x.a || 9999) - (y.a || 9999));
   const g = await D.lire('github');
-  return `<section class="hero sombre"><div class="ligne"><h1>Ma cave</h1><span class="ligne"><span class="total"><b>${l.reduce((t, v) => t + qte(v), 0)}</b> bouteilles</span><a class="rond" href="#/reglages" aria-label="Réglages">${ic('reglages')}</a></span></div>
+  return `<section class="hero sombre vigne"><div class="ligne"><h1>Ma cave</h1><span class="ligne"><span class="total"><b>${l.reduce((t, v) => t + qte(v), 0)}</b> bouteilles</span><a class="rond" href="#/reglages" aria-label="Réglages">${ic('reglages')}</a></span></div>
 <div class="tuiles">${IA.COULEURS.map((c) => `<a class="tuile c-${c}" href="#/liste/${encodeURIComponent(c)}"><b>${l.filter((v) => v.col === c).reduce((t, v) => t + qte(v), 0)}</b>${LISTES[c]}</a>`).join('')}</div></section>
 <main>${!g ? '<p class="note">Vos vins ne sont enregistrés que sur ce téléphone. <a href="#/reglages">Activer la sauvegarde</a></p>' : etatSauvegarde ? `<p class="note">${h(etatSauvegarde)} <a href="#/reglages">Ouvrir les réglages</a></p>` : ''}
 <div class="deux"><a class="grand" href="#/entrer">${ic('entrer', 26)}Entrer un vin</a><a class="grand clair" href="#/sortir">${ic('sortir', 26)}Sortir un vin</a></div>
