@@ -70,3 +70,4 @@ dialog.photo button{position:absolute;right:12px;top:calc(12px + env(safe-area-i
 #cepages a,#ideal a{color:var(--vin);font-weight:600}
 .vigne{min-height:calc(350px + env(safe-area-inset-top));justify-content:space-between;background:linear-gradient(#24101ae0,#24101a99 64px,#24101a00 130px),var(--nuit) url(icones/accueil.avif) 48% 45%/cover;text-shadow:0 1px 4px #24101a}.vigne .tuile{text-shadow:none}
 .region>.ligne:first-child{background:var(--rose);border-radius:10px;padding:8px 12px;color:var(--vin)}.region h3{margin:0;font-size:17px;font-weight:700}.region h3,.region .ligne .gris{padding:14px 0 6px}
+.vigne .tuile{align-items:center;text-align:center;background:color-mix(in srgb,var(--fond) 77%,transparent)}.vigne .c-Rouge{--fond:var(--Rouge)}.vigne .c-Blanc{--fond:var(--Blanc)}.vigne .c-Rosé{--fond:var(--Rosé)}.vigne .c-Champagne{--fond:var(--Champagne)}.vigne .c-Bulles{--fond:var(--Bulles)}
