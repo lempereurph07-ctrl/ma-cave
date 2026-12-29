@@ -110,7 +110,7 @@ async function accueil() {
 ${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/cave/ideal">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}<a class="rang" href="#/offerts">${ic('cadeau')}<span><b>Vins offerts</b></span><span class="gris" style="flex:none">${bout(cadeaux().reduce((t, x) => t + x.s.n, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/recus">${ic('entrer')}<span><b>Vins reçus</b></span><span class="gris" style="flex:none">${bout(cadeauxRecus().reduce((t, x) => t + x.l.n, 0))}</span>${ic('suite', 20)}</a></main>${nav('')}`;
 }
 
-// ---- Origine : d'abord les pays, puis dans un pays les appellations, les plus jeunes millésimes en premier ----
+// ---- Origine : d'abord les pays, puis dans un pays les régions et leurs appellations, les plus jeunes millésimes en premier ----
 const clePays = (v) => sans(v.pays) || '-';
 const jeunes = (a, b) => (b.an || 0) - (a.an || 0) || cmp(a, b, 'prix');
 const grouper = (l, cle) => l.reduce((m, v) => m.set(cle(v), [...(m.get(cle(v)) || []), v]), new Map());
@@ -120,12 +120,16 @@ function ecranPays(l, filtre = '', sens = 1) {
   const g = [...grouper(l, clePays)].sort(([a], [b]) => (a === '-') - (b === '-') || sens * a.localeCompare(b, 'fr'));
   return g.map(([k, vs]) => `<a class="rang" href="#/pays/${encodeURIComponent(k)}${filtre && '/' + encodeURIComponent(filtre)}"><span><b>${h(vs[0].pays || 'Pays non renseigné')}</b></span><span class="fin"><b>${vs.reduce((t, v) => t + qte(v), 0)}</b><small>en cave</small></span>${ic('suite', 20)}</a>`).join('');
 }
-const parAppellation = (l) => [...grouper(l, (v) => sans(v.app))].sort(([a], [b]) => !a - !b || a.localeCompare(b, 'fr')).map(([, vs]) => [vs[0].app || 'Appellation non renseignée', vs.sort(jeunes)]);
+const parNom = (l, k) => [...grouper(l, (v) => sans(v[k]))].sort(([a], [b]) => !a - !b || a.localeCompare(b, 'fr'));
+const total = (vs) => bout(vs.reduce((t, v) => t + qte(v), 0));
+// Une région (« Bordeaux ») et ses appellations. Pas de sous-titre quand l'appellation porte le nom de la région (« Rioja »).
+const parRegion = (l, lien, avant = '') => parNom(l, 'reg').map(([r, vs]) => `<section class="region"><div class="ligne"><h2>${h([avant, vs[0].reg || 'Région non renseignée'].filter(Boolean).join(' – '))}</h2><span>${total(vs)}</span></div>${parNom(vs, 'app')
+  .map(([a, w]) => `${a && a === r ? '' : `<div class="ligne"><h3>${h(w[0].app || 'Appellation non renseignée')}</h3><span class="gris">${total(w)}</span></div>`}${w.sort(jeunes).map((v) => rang(v, lien?.(v))).join('')}`).join('')}</section>`).join('');
 function pays(cle, filtre = '') {
   const sortie = filtre === 'sortir', l = enCave().filter((v) => clePays(v) === cle && (!LISTES[filtre] || v.col === filtre));
   const nom = l[0] ? l[0].pays || 'Pays non renseigné' : 'Ma cave';
   return `<header class="tete ${LISTES[filtre] ? 'c-' + filtre : 'sombre'}"><a class="rond" href="${sortie ? '#/choisir' : LISTES[filtre] ? `#/liste/${encodeURIComponent(filtre)}` : '#/cave'}" data-act="retour" aria-label="Retour">${ic('retour')}</a><h1>${h(nom)}${LISTES[filtre] ? ` – ${LISTES[filtre]}` : ''}</h1><span>${bout(l.reduce((t, v) => t + qte(v), 0))}</span></header>
-<main>${parAppellation(l).map(([n, vs]) => groupe(n, vs, sortie ? (v) => `#/confirmer/${v.id}` : undefined)).join('') || '<p class="gris">Aucune bouteille pour le moment.</p>'}</main>${nav(sortie ? 'sortir' : 'cave')}`;
+<main>${parRegion(l, sortie ? (v) => `#/confirmer/${v.id}` : undefined) || '<p class="gris">Aucune bouteille pour le moment.</p>'}</main>${nav(sortie ? 'sortir' : 'cave')}`;
 }
 
 function resultats() {
@@ -136,7 +140,7 @@ function resultats() {
   if (k === 'reg') { // sans recherche : les pays ; avec une recherche : directement les vins trouvés
     if (!mots.length) return `<div>${ecranPays(l, etat.sortie ? 'sortir' : '')}</div>`;
     return [...grouper(l, clePays)].sort(([x], [y]) => (x === '-') - (y === '-') || x.localeCompare(y, 'fr'))
-      .flatMap(([, vs]) => parAppellation(vs).map(([n, w]) => groupe([vs[0].pays, n].filter(Boolean).join(' – '), w, lien))).join('');
+      .map(([, vs]) => parRegion(vs, lien, vs[0].pays)).join('');
   }
   const cle = (v) => (k === 'col' ? LISTES[v.col] : v[k] || (k === 'ideal' ? 'Année non renseignée' : 'Non renseigné'));
   const ordre = (a, b) => (k === 'col' ? IA.COULEURS.indexOf(a.col) - IA.COULEURS.indexOf(b.col) : cmp(a, b, k)) || cmp(a, b, 'an') || cmp(a, b, 'prix');
