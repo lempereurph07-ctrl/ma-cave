@@ -164,10 +164,15 @@ function avecCepages(v, f, avant) {
 // ---- Écrans ----
 const cmp = (a, b, k) => (k === 'prix' ? prix(a) ?? 1e9 : a[k] || 1e9) - (k === 'prix' ? prix(b) ?? 1e9 : b[k] || 1e9);
 const lieu = (v) => [v.reg, v.pays].filter((x, i, l) => x && l.indexOf(x) === i).join(', ');
-// La quantité et l'année à boire ressortent ; le prix ne passe devant que dans le tri par prix.
+// Première ligne : le nom et l'année, en gras ; dessous, l'appellation.
+const intitule = (v) => `<b>${h([v.dom || v.app, v.an].filter(Boolean).join(' '))}</b>${v.dom && v.app ? `<small class="app">${h(v.app)}</small>` : ''}`;
+// Sans année « jusque », on ne donne que l'année idéale : rien n'est inventé.
+const aBoire = (v) => (!v.ideal ? '' : v.a > v.ideal ? `À boire entre ${v.ideal} et ${v.a}` : `À boire en ${v.ideal}`);
+// La quantité et les années à boire ressortent ; le prix ne passe devant que dans le tri par prix.
 const rang = (v, lien = `#/vin/${v.id}`, parPrix = false) => {
-  const p = euro(prix(v)), ou = v.pays === 'France' && v.reg ? v.reg : lieu(v);
-  return `<a class="rang" href="${lien}">${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>${h(ou)}${v.ideal ? `${ou ? ', ' : ''}<strong>à boire en ${v.ideal}</strong>` : ''}</small></span><span class="fin">${parPrix && p ? `<b>${p}</b><small>${qte(v)} en cave</small>` : `<b>${qte(v)}</b><small>en cave</small>${p ? `<small>${p}</small>` : ''}`}</span></a>`;
+  const p = euro(prix(v)), france = sans(v.pays) === 'france', reg = sans(v.reg) === sans(v.app) ? '' : v.reg; // « Rioja » n'est pas répété
+  const ou = france && v.reg ? reg : lieu({ reg, pays: v.pays });
+  return `<a class="rang" href="${lien}">${bouteille(v.col, 21)}<span>${intitule(v)}${ou ? `<small>${h(ou)}</small>` : ''}${v.ideal ? `<small><strong>${aBoire(v)}</strong></small>` : ''}</span><span class="fin">${parPrix && p ? `<b>${p}</b><small>${qte(v)} en cave</small>` : `<b>${qte(v)}</b><small>en cave</small>${p ? `<small>${p}</small>` : ''}`}</span></a>`;
 };
 
 async function accueil() {
@@ -394,7 +399,7 @@ const ecranFini = () => { if (!etat.fini) { setTimeout(() => aller('#/', true));
 const cadeaux = () => vins.flatMap((v) => (v.sorties || []).filter((s) => s.offert).map((s) => ({ v, s }))).sort((x, y) => (y.s.le || '').localeCompare(x.s.le || ''));
 function offerts() {
   const l = cadeaux();
-  const ligne = ({ v, s }) => { const t = `${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>Pour ${h(s.a)}, le ${jour(s.le)}</small></span><span class="fin"><b>${s.n}</b><small>bouteille${s.n > 1 ? 's' : ''}</small></span>`; return `${v.sup ? `<div class="rang">${t}</div>` : `<a class="rang" href="#/vin/${v.id}">${t}</a>`}<button class="lien remettre" data-act="remettre" data-id="${v.id}" data-sortie="${s.id}">Annuler et remettre en cave</button>`; };
+  const ligne = ({ v, s }) => { const t = `${bouteille(v.col, 21)}<span>${intitule(v)}<small>Pour ${h(s.a)}, le ${jour(s.le)}</small></span><span class="fin"><b>${s.n}</b><small>bouteille${s.n > 1 ? 's' : ''}</small></span>`; return `${v.sup ? `<div class="rang">${t}</div>` : `<a class="rang" href="#/vin/${v.id}">${t}</a>`}<button class="lien remettre" data-act="remettre" data-id="${v.id}" data-sortie="${s.id}">Annuler et remettre en cave</button>`; };
   return `${tete('Vins offerts')}<main>${l.length ? `<p class="gris">${bout(l.reduce((t, x) => t + x.s.n, 0))}, du cadeau le plus récent au plus ancien</p><div>${l.map(ligne).join('')}</div>` : '<p>Vous n’avez encore offert aucun vin. À la sortie d’une bouteille, répondez « Oui » à « Pour offrir ? » et elle apparaîtra ici.</p>'}</main>${nav('cave')}`;
 }
 
@@ -402,7 +407,7 @@ function offerts() {
 const cadeauxRecus = () => vins.filter((v) => !v.sup).flatMap((v) => v.lots.filter((l) => l.offert && l.reste > 0).map((l) => ({ v, l }))).sort((x, y) => (y.l.le || '').localeCompare(x.l.le || ''));
 function recus() {
   const l = cadeauxRecus();
-  const ligne = ({ v, l: x }) => `<a class="rang" href="#/vin/${v.id}">${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>${h([x.par && `De ${x.par}`, x.le && `${x.par ? 'le' : 'Le'} ${jour(x.le)}`].filter(Boolean).join(', '))}</small></span><span class="fin"><b>${x.reste}</b><small>en cave</small></span></a>`;
+  const ligne = ({ v, l: x }) => `<a class="rang" href="#/vin/${v.id}">${bouteille(v.col, 21)}<span>${intitule(v)}<small>${h([x.par && `De ${x.par}`, x.le && `${x.par ? 'le' : 'Le'} ${jour(x.le)}`].filter(Boolean).join(', '))}</small></span><span class="fin"><b>${x.reste}</b><small>en cave</small></span></a>`;
   return `${tete('Vins reçus')}<main>${l.length ? `<p class="gris">${bout(l.reduce((t, x) => t + x.l.reste, 0))}, du cadeau le plus récent au plus ancien</p><div>${l.map(ligne).join('')}</div>` : '<p>Aucun vin reçu en cadeau dans votre cave pour le moment. Quand vous entrez un vin, choisissez « Offert » et il apparaîtra ici.</p>'}</main>${nav('')}`;
 }
 
@@ -412,7 +417,7 @@ const DERNIERS = 30;
 const quand = (x) => x.cree || x.le || '';
 const derniers = (cle, garder) => vins.flatMap((v) => (v[cle] || []).map((x, i) => ({ v, x, i }))).filter(garder)
   .sort((p, q) => quand(q.x).localeCompare(quand(p.x)) || (p.v === q.v ? q.i - p.i : (q.v.maj || 0) - (p.v.maj || 0))).slice(0, DERNIERS);
-const mouvement = ({ v, x }, n, detail) => { const t = `${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>${h(detail)}</small></span><span class="fin"><b>${n}</b><small>bouteille${n > 1 ? 's' : ''}</small></span>`; return v.sup ? `<div class="rang">${t}</div>` : `<a class="rang" href="#/vin/${v.id}">${t}</a>`; };
+const mouvement = ({ v, x }, n, detail) => { const t = `${bouteille(v.col, 21)}<span>${intitule(v)}<small>${h(detail)}</small></span><span class="fin"><b>${n}</b><small>bouteille${n > 1 ? 's' : ''}</small></span>`; return v.sup ? `<div class="rang">${t}</div>` : `<a class="rang" href="#/vin/${v.id}">${t}</a>`; };
 const journal = (titre, l, vide) => `${tete(titre)}<main>${l.length ? `<p class="gris">Du plus récent au plus ancien${l.length === DERNIERS ? `, les ${DERNIERS} derniers` : ''}</p><div>${l.join('')}</div>` : `<p>${vide}</p>`}</main>${nav('')}`;
 const rentres = () => journal('Derniers vins rentrés', derniers('lots', ({ v, x }) => !v.sup && entrees(v, x) > 0)
   .map((m) => mouvement(m, entrees(m.v, m.x), [quand(m.x) ? `Rentré le ${jour(quand(m.x))}` : 'Date non notée', m.x.offert && (m.x.par ? `offert par ${m.x.par}` : 'reçu en cadeau')].filter(Boolean).join(', '))), 'Aucun vin rentré pour le moment.');
