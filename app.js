@@ -59,7 +59,7 @@ async function copier() {
   try {
     const n = await Compte.transferer(dire);
     transfert = null; etatSauvegarde = ''; await charger();
-    const t = `${n.vins} vin${n.vins > 1 ? 's' : ''} et ${n.photos} photo${n.photos > 1 ? 's' : ''} copiés et vérifiés.${n.absentes ? ` ${n.absentes} photo${n.absentes > 1 ? 's' : ''} manquai${n.absentes > 1 ? 'en' : ''}t déjà dans l’ancienne sauvegarde.` : ''}`;
+    const t = `${n.vins} vin${n.vins > 1 ? 's différents' : ''} (${bout(enCave().reduce((q, v) => q + qte(v), 0))} en tout) et ${n.photos} photo${n.photos > 1 ? 's' : ''} copiés et vérifiés.${n.absentes ? ` ${n.absentes} photo${n.absentes > 1 ? 's' : ''} manquai${n.absentes > 1 ? 'en' : ''}t déjà dans l’ancienne sauvegarde.` : ''}`;
     if (ici()) fini('Votre cave est dans votre compte', `${t} L’ancienne copie reste en place sur GitHub.`); else avis(t);
   } catch (e) {
     transfert = null; await charger();
