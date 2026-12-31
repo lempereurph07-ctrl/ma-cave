@@ -16,15 +16,27 @@ const MESSAGES = {
   USER_DISABLED: ['email', 'Ce compte a été désactivé.'],
   TOO_MANY_ATTEMPTS_TRY_LATER: ['mdp', 'Trop d’essais. Attendez quelques minutes, puis recommencez.'],
 };
+// Il arrive qu'une première tentative reste sans réponse alors qu'une nouvelle passe aussitôt : on n'attend pas les minutes du navigateur, on recommence.
+async function joindre(url, options) {
+  const lourd = (options.body?.length || 0) > 100_000;
+  for (const delai of lourd ? [60, 90] : [7, 10, 15, 20]) {
+    if (!navigator.onLine) throw new TypeError('Pas de connexion à Internet.');
+    const c = new AbortController(), m = setTimeout(() => c.abort(), delai * 1000), debut = Date.now();
+    try { const r = await fetch(url, { cache: 'no-store', ...options, signal: c.signal }); r.repris = delai !== 7 && !lourd; return r; } catch { if (Date.now() - debut < 1000) await new Promise((ok) => setTimeout(ok, 1000)); } finally { clearTimeout(m); }
+  }
+  throw new TypeError(navigator.onLine ? `Internet marche, mais ${new URL(url).host} ne répond pas à cet appareil. Un antivirus, un bloqueur de publicité ou un VPN le bloque peut-être. Réessayez, ou essayez un autre navigateur.` : 'Pas de connexion à Internet.');
+}
 async function poster(url, corps, entetes = {}) {
-  let r;
-  try { r = await fetch(url, { method: 'POST', cache: 'no-store', headers: entetes, body: corps }); } catch { throw new TypeError('Pas de connexion à Internet.'); }
+  const r = await joindre(url, { method: 'POST', headers: entetes, body: corps });
   return [r, await r.json().catch(() => ({}))];
 }
 async function auth(action, corps) {
   const [r, d] = await poster(`https://identitytoolkit.googleapis.com/v1/accounts:${action}?key=${FIREBASE.cle}`, JSON.stringify(corps), { 'Content-Type': 'application/json', 'X-Firebase-Locale': 'fr' });
   if (r.ok) return d;
   const code = String(d.error?.message || '').split(/[ :]/)[0];
+  // La première demande était passée, seule sa réponse s'était perdue.
+  if (r.repris && action === 'signUp' && code === 'EMAIL_EXISTS') return auth('signInWithPassword', corps).catch(() => { throw MESSAGES.EMAIL_EXISTS; });
+  if (r.repris && action === 'delete' && code === 'USER_NOT_FOUND') return d;
   throw Object.assign(MESSAGES[code] ? [...MESSAGES[code]] : ['email', `La connexion a échoué (${code || r.status}).`], { code });
 }
 let jeton = null; // { valeur, fin } : valable une heure, gardé en mémoire seulement
@@ -57,8 +69,7 @@ export async function oublie(email) {
 // ---- Firestore ----
 async function appel(chemin, corps, encore = true) {
   const j = await obtenirJeton();
-  let r;
-  try { r = await fetch(`https://firestore.googleapis.com/v1/${BASE}${chemin}`, { method: corps ? 'POST' : 'GET', cache: 'no-store', headers: { Authorization: `Bearer ${j}`, ...(corps && { 'Content-Type': 'application/json' }) }, body: corps && JSON.stringify(corps) }); } catch { throw new TypeError('Pas de connexion à Internet.'); }
+  const r = await joindre(`https://firestore.googleapis.com/v1/${BASE}${chemin}`, { method: corps ? 'POST' : 'GET', headers: { Authorization: `Bearer ${j}`, ...(corps && { 'Content-Type': 'application/json' }) }, body: corps && JSON.stringify(corps) });
   if (r.status === 401 && encore) { jeton = null; return appel(chemin, corps, false); }
   if (r.ok || r.status === 404) return r;
   throw Object.assign(new Error(r.status === 429 ? 'La limite gratuite du jour est atteinte. Vos vins restent sur cet appareil et seront sauvegardés plus tard.' : `La sauvegarde a échoué (${r.status}).`), { statut: r.status });

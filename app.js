@@ -743,7 +743,7 @@ app.addEventListener('submit', async (e) => {
     else if (f.id === 'sortie') await sortir(f);
     else if (f.id === 'modif') await appliquerModif(f);
     else if (f.id === 'accord') await conseiller();
-    else if (f.id === 'fcompte') await validerAcces(f);
+    else if (f.id === 'fcompte') { const t = b.textContent; b.textContent = 'Connexion en cours…'; try { await validerAcces(f); } finally { b.textContent = t; } }
     else if (f.id === 'fsupprimer') { b.textContent = 'Suppression…'; clearTimeout(minuteur); try { await Compte.supprimer(new FormData(f).get('mdp')); } finally { b.textContent = 'Supprimer définitivement'; } await charger(); avis('Votre compte et votre cave sont supprimés.'); aller('#/', true); }
     else if (f.id === 'fgithub') {
       const d = new FormData(f), g = { depot: d.get('depot').trim().replace(/^https:\/\/github\.com\//, '').replace(/\/+$/, ''), cle: d.get('cle').trim() };
