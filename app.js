@@ -178,7 +178,7 @@ async function accueil() {
 <main>${!g ? '<p class="note">Vos vins ne sont enregistrés que sur ce téléphone. <a href="#/reglages">Activer la sauvegarde</a></p>' : etatSauvegarde ? `<p class="note">${h(etatSauvegarde)} <a href="#/reglages">Ouvrir les réglages</a></p>` : ''}
 <div class="deux"><a class="grand" href="#/entrer">${ic('entrer', 26)}Entrer un vin</a><a class="grand clair" href="#/sortir">${ic('sortir', 26)}Sortir un vin</a></div>
 <a class="plat" href="#/accord">${ic('accord', 28)}<span><b>Que mangez-vous ?</b>Trouver le bon vin dans ma cave</span>${ic('suite', 20)}</a>
-${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/cave/ideal">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}<a class="rang" href="#/offerts">${ic('cadeau')}<span><b>Vins offerts</b></span><span class="gris" style="flex:none">${bout(cadeaux().reduce((t, x) => t + x.s.n, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/recus">${ic('entrer')}<span><b>Vins reçus</b></span><span class="gris" style="flex:none">${bout(cadeauxRecus().reduce((t, x) => t + x.l.reste, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/resume">${ic('resume')}<span><b>Résumé par année</b></span>${ic('suite', 20)}</a></main>${nav('')}`;
+${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/cave/ideal">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}<a class="rang" href="#/offerts">${ic('cadeau')}<span><b>Vins offerts</b></span><span class="gris" style="flex:none">${bout(cadeaux().reduce((t, x) => t + x.s.n, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/recus">${ic('cadeau')}<span><b>Vins reçus</b></span><span class="gris" style="flex:none">${bout(cadeauxRecus().reduce((t, x) => t + x.l.reste, 0))}</span>${ic('suite', 20)}</a>${[['rentres', 'Derniers vins rentrés', 'entrer'], ['sortis', 'Derniers vins sortis', 'sortir']].map(([k, t, i]) => `<a class="rang" style="margin-top:-14px" href="#/${k}">${ic(i)}<span><b>${t}</b></span>${ic('suite', 20)}</a>`).join('')}<a class="rang" style="margin-top:-14px" href="#/resume">${ic('resume')}<span><b>Résumé par année</b></span>${ic('suite', 20)}</a></main>${nav('')}`;
 }
 
 // ---- Origine : d'abord les pays, puis dans un pays les régions et leurs appellations, les plus jeunes millésimes en premier ----
@@ -345,7 +345,7 @@ function erreurForm(form, e) {
 const cleVin = (v) => [sans(v.dom), sans(v.app), v.an || '', v.col].join('|');
 async function ranger(form) {
   const f = new FormData(form), n = +document.getElementById('n').textContent;
-  const v = lireVin(f), lot = { id: D.id(), ...lireLot(f), n, reste: n };
+  const v = lireVin(f), lot = { id: D.id(), ...lireLot(f), n, reste: n, cree: aujourdhui() };
   const deja = trouver(brouillon.id) || vins.find((x) => !x.sup && cleVin(x) === cleVin(v));
   const avant = deja && structuredClone(deja);
   // Vin reconnu tout seul : on garde ce qui était déjà écrit et on ne complète que les vides.
@@ -380,7 +380,7 @@ async function sortir(form) {
   if (offert && !a) throw ['a', 'Indiquez à qui vous offrez ce vin.'];
   const lot = v?.lots.find((l) => (choisi ? l.id === choisi : l.reste > 0));
   if (!lot || lot.reste < n) return avis('Le stock a changé. Vérifiez le nombre de bouteilles.'), afficher();
-  const sortie = { id: D.id(), lot: lot.id, le: (offert && f.get('le')) || aujourdhui(), n, ...(offert && { offert, a }) };
+  const sortie = { id: D.id(), lot: lot.id, le: (offert && f.get('le')) || aujourdhui(), n, cree: aujourdhui(), ...(offert && { offert, a }) };
   const s = await enregistrer({ ...v, lots: v.lots.map((l) => (l.id === lot.id ? { ...l, reste: l.reste - n } : l)), sorties: [...(v.sorties || []), sortie] });
   const r = qte(s);
   fini(offert ? 'Beau cadeau' : 'Bonne dégustation', `${offert ? `Noté dans vos vins offerts, pour ${a}.` : 'L’inventaire est à jour.'} ${r ? `Il vous reste ${bout(r)}` : 'Il ne vous reste plus de bouteille'} de ${nomVin(v)}.`, () => enregistrer({ ...v, maj: s.maj }));
@@ -405,6 +405,19 @@ function recus() {
   const ligne = ({ v, l: x }) => `<a class="rang" href="#/vin/${v.id}">${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>${h([x.par && `De ${x.par}`, x.le && `${x.par ? 'le' : 'Le'} ${jour(x.le)}`].filter(Boolean).join(', '))}</small></span><span class="fin"><b>${x.reste}</b><small>en cave</small></span></a>`;
   return `${tete('Vins reçus')}<main>${l.length ? `<p class="gris">${bout(l.reduce((t, x) => t + x.l.reste, 0))}, du cadeau le plus récent au plus ancien</p><div>${l.map(ligne).join('')}</div>` : '<p>Aucun vin reçu en cadeau dans votre cave pour le moment. Quand vous entrez un vin, choisissez « Offert » et il apparaîtra ici.</p>'}</main>${nav('')}`;
 }
+
+// ---- Derniers mouvements ----
+// « cree » : jour où l'entrée ou la sortie a été notée (depuis la version 25) ; avant, on se sert de la date d'achat ou de sortie.
+const DERNIERS = 30;
+const quand = (x) => x.cree || x.le || '';
+const derniers = (cle, garder) => vins.flatMap((v) => (v[cle] || []).map((x, i) => ({ v, x, i }))).filter(garder)
+  .sort((p, q) => quand(q.x).localeCompare(quand(p.x)) || (p.v === q.v ? q.i - p.i : (q.v.maj || 0) - (p.v.maj || 0))).slice(0, DERNIERS);
+const mouvement = ({ v, x }, n, detail) => { const t = `${bouteille(v.col, 21)}<span><b>${h(nomVin(v))}</b>${v.app ? `<small>${h(v.dom)}</small>` : ''}<small>${h(detail)}</small></span><span class="fin"><b>${n}</b><small>bouteille${n > 1 ? 's' : ''}</small></span>`; return v.sup ? `<div class="rang">${t}</div>` : `<a class="rang" href="#/vin/${v.id}">${t}</a>`; };
+const journal = (titre, l, vide) => `${tete(titre)}<main>${l.length ? `<p class="gris">Du plus récent au plus ancien${l.length === DERNIERS ? `, les ${DERNIERS} derniers` : ''}</p><div>${l.join('')}</div>` : `<p>${vide}</p>`}</main>${nav('')}`;
+const rentres = () => journal('Derniers vins rentrés', derniers('lots', ({ v, x }) => !v.sup && entrees(v, x) > 0)
+  .map((m) => mouvement(m, entrees(m.v, m.x), [quand(m.x) ? `Rentré le ${jour(quand(m.x))}` : 'Date non notée', m.x.offert && (m.x.par ? `offert par ${m.x.par}` : 'reçu en cadeau')].filter(Boolean).join(', '))), 'Aucun vin rentré pour le moment.');
+const sortis = () => journal('Derniers vins sortis', derniers('sorties', () => true)
+  .map((m) => `${mouvement(m, m.x.n, `Sorti le ${jour(m.x.le)}${m.x.offert ? `, offert à ${m.x.a}` : ''}`)}<button class="lien remettre" data-act="remettre" data-id="${m.v.id}" data-sortie="${m.x.id}">Annuler et remettre en cave</button>`), 'Aucun vin sorti pour le moment.');
 
 // ---- Résumé par année ----
 // Entrées d'un achat = ce qui reste + ce qui est sorti : une quantité corrigée avec « Modifier » est donc bien suivie.
@@ -510,14 +523,14 @@ function noter() {
   sessionStorage.setItem('chemin', JSON.stringify(chemin));
 }
 const ecran = (r) => (r || '').split('/')[1] || '';
-const PARENTS = { pays: ['cave', 'choisir', 'liste'], vin: ['', 'cave', 'liste', 'pays', 'offerts', 'recus', 'annees', 'resume', 'accord'], annees: ['cave', 'reglages'], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['pays', 'choisir', 'sortir', 'proches', 'vin', 'accord'] };
+const PARENTS = { pays: ['cave', 'choisir', 'liste'], vin: ['', 'cave', 'liste', 'pays', 'offerts', 'recus', 'annees', 'resume', 'rentres', 'sortis', 'accord'], annees: ['cave', 'reglages'], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['pays', 'choisir', 'sortir', 'proches', 'vin', 'accord'] };
 function remonter(parents, defaut) {
   for (let i = ici - 1; i >= 0; i--) if (parents.includes(ecran(chemin[i])) && chemin[i] !== chemin[ici]) return history.go(i - ici);
   aller(defaut, true);
 }
 let tour = 0, urlPhoto, nouvelle = false;
 // Nouvelle version prête : on recharge, mais jamais pendant une saisie ou une photo.
-const recharger = () => { if (!nouvelle || recherches.size || !/^(#\/?((cave|liste|pays|vin|offerts|recus|annees|resume)\b.*)?)?$/.test(location.hash) || document.querySelector('dialog')) return false; nouvelle = false; location.reload(); return true; };
+const recharger = () => { if (!nouvelle || recherches.size || !/^(#\/?((cave|liste|pays|vin|offerts|recus|annees|resume|rentres|sortis)\b.*)?)?$/.test(location.hash) || document.querySelector('dialog')) return false; nouvelle = false; location.reload(); return true; };
 async function afficher() {
   noter();
   if (recharger()) return;
@@ -527,7 +540,7 @@ async function afficher() {
   if (page !== 'fini') etat.fini = null;
   if (page !== 'accord') etat.conseil = '';
   if (page === 'liste' && !LISTES[arg]) return aller('#/', true);
-  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), pays: () => pays(arg, filtre), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, recus, annees, resume, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
+  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), pays: () => pays(arg, filtre), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, recus, annees, resume, rentres, sortis, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
   if (moi !== tour) return;
   app.innerHTML = html;
   if (page === 'vin' && trouver(arg) && aChercher(trouver(arg))) IA.active().then((ia) => ia && moi === tour && chercher(arg)).catch(panne);

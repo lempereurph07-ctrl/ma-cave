@@ -6,7 +6,7 @@ const memeJour = (a, b) => !!a.le && a.le === b.le && !a.offert === !b.offert;
 const pareils = (a, b) => memeJour(a, b) && chez(a) === chez(b) && (a.prix ?? null) === (b.prix ?? null);
 // Une information absente d'un côté ne contredit pas l'autre : on garde celle qui est écrite.
 const compatibles = (a, b) => memeJour(a, b) && (!chez(a) || !chez(b) || chez(a) === chez(b)) && (vide(a.prix) || vide(b.prix) || a.prix === b.prix);
-const unir = (a, b) => ({ ...a, n: a.n + b.n, reste: a.reste + b.reste, ou: a.ou || b.ou, par: a.par || b.par, prix: a.prix ?? b.prix,
+const unir = (a, b) => ({ ...a, n: a.n + b.n, reste: a.reste + b.reste, ou: a.ou || b.ou, par: a.par || b.par, prix: a.prix ?? b.prix, ...((a.cree || b.cree) && { cree: [a.cree || '', b.cree || ''].sort()[1] }),
   casier: [...new Set([a.casier, b.casier].flatMap((c) => String(c ?? '').split(',')).map((c) => c.trim()).filter(Boolean))].join(', ') });
 export function fusionner(v) {
   if (!(v.lots?.length > 1)) return v;
