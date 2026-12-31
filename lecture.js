@@ -66,7 +66,7 @@ export function trier(lignes, anneeActuelle = new Date().getFullYear()) {
   const l = lignes.filter((x) => x.t.trim().length > 1).sort((a, b) => a.y + a.h / 2 - b.y - b.h / 2);
   const tout = n(l.map((x) => x.t).join(' '));
   // Millésime : une année seule sur sa ligne passe avant une année citée dans une phrase (« depuis 1850 »).
-  const annees = l.flatMap((x) => [...x.t.matchAll(/(?<!\d)(19[5-9]\d|20\d\d)(?!\d)/g)].filter((m) => +m[1] <= anneeActuelle).map((m) => ({ an: +m[1], p: (x.t.trim().length <= 6 ? 100 : 0) + (/depuis|since|fond/i.test(x.t) ? -100 : 0) + x.h / 10 })));
+  const annees = l.flatMap((x) => [...x.t.matchAll(/(?:^|\D)(19[5-9]\d|20\d\d)(?!\d)/g)].filter((m) => +m[1] <= anneeActuelle).map((m) => ({ an: +m[1], p: (x.t.trim().length <= 6 ? 100 : 0) + (/depuis|since|fond/i.test(x.t) ? -100 : 0) + x.h / 10 })));
   const an = annees.sort((a, b) => b.p - a.p).find((x) => x.p > -50)?.an ?? null;
 
   let app = null;
@@ -94,6 +94,6 @@ export function trier(lignes, anneeActuelle = new Date().getFullYear()) {
   const g = col === 'Rosé' ? [0, 1, 2] : a?.garde;
   const plus = (k) => (an && g ? an + g[k] : null);
   // Degré : « 13,5 % vol. » ou « Alc. 13.5% ». Absent (undefined) s'il n'est pas lu.
-  const brut = l.map((x) => x.t).join('\n'), d = /(?<![\d.,])(\d{1,2}(?:[.,]\d)?)\s*%\s*(?:vol|alc)/i.exec(brut) || /alc\w*[ .:]*(\d{1,2}(?:[.,]\d)?)\s*%/i.exec(brut), alc = d ? +d[1].replace(',', '.') : 0;
+  const brut = l.map((x) => x.t).join('\n'), d = /(?:^|[^\d.,])(\d{1,2}(?:[.,]\d)?)\s*%\s*(?:vol|alc)/i.exec(brut) || /alc\w*[ .:]*(\d{1,2}(?:[.,]\d)?)\s*%/i.exec(brut), alc = d ? +d[1].replace(',', '.') : 0;
   return { ...(alc >= 5 && alc <= 25 && { alc }), lisible: !!(dom || a || an), dom: beau(dom), app: a?.nom || '', pays: a?.pays || '', reg: a?.reg || '', col, an, de: plus(0), ideal: plus(1), a: plus(2) };
 }

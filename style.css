@@ -11,10 +11,10 @@ button,a{touch-action:manipulation}
 svg{flex:none}
 main{flex:1;overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
 main>*{flex:none}
-.tete{flex:none;display:flex;align-items:center;gap:4px;min-height:60px;padding:env(safe-area-inset-top) 16px 0 6px}
+.tete{flex:none;display:flex;align-items:center;gap:4px;min-height:60px;padding:var(--haut,env(safe-area-inset-top)) 16px 0 6px}
 .tete h1{flex:1}.rond{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;background:none;color:inherit;cursor:pointer;flex:none}
 .sombre{background:var(--nuit);color:#fff}
-.hero{flex:none;padding:calc(16px + env(safe-area-inset-top)) 16px 14px;display:flex;flex-direction:column;gap:12px}
+.hero{flex:none;padding:calc(16px + var(--haut,env(safe-area-inset-top))) 16px 14px;display:flex;flex-direction:column;gap:12px}
 .ligne{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .total{font-size:17px}.total b{font-size:34px;line-height:1}
 .tuiles{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
@@ -80,7 +80,7 @@ dialog.photo button{position:absolute;right:12px;top:calc(12px + env(safe-area-i
 /* Ordinateur : toute la largeur. Rien ici ne concerne le téléphone. */
 @media(min-width:900px){
 #app{max-width:1180px}
-#app>nav{order:-1;border:0;border-bottom:1px solid var(--trait);padding:0 24px}nav a{height:54px;flex-direction:row;gap:8px;font-size:15px}
+#app>nav{order:-1;border:0;border-bottom:1px solid var(--trait);padding:env(safe-area-inset-top) 24px 0}#app:has(>nav) :is(.tete,.hero){--haut:0px}nav a{height:54px;flex-direction:row;gap:8px;font-size:15px}
 main{padding:20px max(24px,calc(50% - 320px)) 24px}.tete{padding-left:24px;padding-right:32px}.hero{padding-left:32px;padding-right:32px}
 .barre{flex-flow:row wrap;align-items:center;gap:6px 14px;padding:12px 32px}.barre .choix button{padding:0 16px}
 .vigne{min-height:250px;background-position:0 0,50% 52%}.vigne .tuiles{grid-template-columns:repeat(5,1fr);gap:14px}.vigne .tuile{grid-column:auto;height:78px}
@@ -92,6 +92,21 @@ main:has(>div>.remettre){padding-inline:max(24px,calc(50% - 320px))!important}
 .fiche-haut{grid-row:1/3;flex-direction:column;justify-content:center;text-align:center;gap:20px;padding:56px 28px 24px;min-height:0;overflow-y:auto}.fiche-haut .rond{left:12px;top:10px}.fiche-haut img{width:auto;max-width:280px;height:min(400px,52vh)}.fiche-haut h1{font-size:26px}.fiche-haut p{font-size:18px}
 main.fiche{display:grid;grid-template-columns:1fr 1fr;gap:22px 40px;align-content:start;padding:22px 36px}.fiche>.infos,.fiche>section:nth-of-type(n+3){grid-column:1/-1}.fiche .infos{gap:14px 24px}.fiche .infos dt,.fiche .gris{font-size:14px}.fiche .infos dd{font-size:18px}.fiche h2{font-size:19px}.fiche .infos dd.gris{font-size:14px}
 .achats{display:grid;grid-template-columns:1fr 1fr;gap:0 40px}.achats li{align-content:start}
-.actions{padding:14px 36px;gap:14px}.actions .btn{font-size:16px}
+.actions{padding:14px 36px calc(14px + env(safe-area-inset-bottom));gap:14px}.actions .btn{font-size:16px}
 #avis{bottom:32px}
+}
+/* Tablette tenue debout (iPad). Couchée, elle prend la présentation de l'ordinateur. */
+@media(min-width:700px) and (max-width:899px) and (min-height:600px){
+#app{max-width:none}
+main{padding:20px max(24px,calc(50% - 300px)) 24px}.tete{padding-left:14px;padding-right:24px}.hero{padding-left:24px;padding-right:24px}
+.barre{flex-flow:row wrap;align-items:center;gap:6px 14px;padding:12px 24px}.barre .choix button{padding:0 16px}
+.vigne{min-height:calc(330px + env(safe-area-inset-top));background-position:0 0,50% 48%}.vigne .tuiles{grid-template-columns:repeat(5,1fr);gap:10px}.vigne .tuile{grid-column:auto;height:84px;padding:8px 4px}
+main.accueil{display:grid;grid-template-columns:1fr 1fr;gap:0 32px;align-content:start;padding:24px}.accueil .cote{display:flex;flex-direction:column;gap:14px}.accueil .cote:last-child .rang:first-child{border-top:0}
+main:has(.rang):not(.accueil):not(:has(form)){padding-left:24px;padding-right:24px}
+#app :is(main,div,section):has(>.rang):not(.cote,.accueil *):not(:has(>.remettre)){display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:max-content;gap:0 32px;align-content:start}#app :is(main,div,section):has(>.rang)>:not(.rang){grid-column:1/-1}
+main:has(>div>.remettre){padding-inline:max(24px,calc(50% - 300px))!important}
+.fiche-haut{gap:28px;padding:calc(20px + env(safe-area-inset-top)) 32px 20px 72px}.fiche-haut .rond{left:14px;top:calc(14px + env(safe-area-inset-top))}.fiche-haut img{width:180px;height:240px}.fiche-haut h1{font-size:30px}.fiche-haut p{font-size:20px}
+main.fiche{display:grid;grid-template-columns:1fr 1fr;gap:26px 36px;align-content:start;padding:28px 32px}.fiche>.infos,.fiche>section:nth-of-type(n+3){grid-column:1/-1}.fiche .infos{gap:18px 24px}.fiche .infos dt,.fiche .gris,.fiche .infos dd.gris{font-size:14px}.fiche .infos dd{font-size:18px}.fiche h2{font-size:19px}
+.achats{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}.achats li{align-content:start}
+.actions{padding:14px 32px calc(14px + env(safe-area-inset-bottom));gap:14px}.actions .btn{font-size:16px}
 }
