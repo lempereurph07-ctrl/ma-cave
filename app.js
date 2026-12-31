@@ -77,7 +77,7 @@ function blocIdeal(v, ia) {
 }
 async function montrerInfos(id, message) {
   const ia = await IA.active(), z = document.getElementById('cepages'), v = trouver(id);
-  if (z?.dataset.id === id && v) { z.innerHTML = blocCepages(v, ia, message); document.getElementById('ideal').innerHTML = blocIdeal(v, ia); }
+  if (z?.dataset.id === id && v) { z.innerHTML = blocCepages(v, ia, message); document.getElementById('ideal').innerHTML = blocIdeal(v, ia); document.getElementById('alcool').innerHTML = blocAlcool(v, ia); }
 }
 const RANG = { millesime: 3, domaine: 2, etiquette: 1.5, appellation: 1 };
 // Une seule recherche par vin pour les cépages et l'année à boire. Rend le message d'erreur, ou ''.
@@ -99,6 +99,7 @@ async function chercher(id, demande = false) {
         if (v.idealSource === 'estime' || v.ideal === annees.ideal) Object.assign(n, annees, { idealSource: 'internet', idealLien: lien, propose: undefined });
         else n.propose = r.garde; // vin déjà en cave : la personne décide
       }
+      if (r.degre && !v.alc) Object.assign(n, { alc: r.degre.alc, alcSource: 'internet', alcLien: r.degre.lien });
       await enregistrer(n);
     }
   } catch (e) { message = erreur = e.message; } finally { recherches.delete(id); await montrerInfos(id, message); }
@@ -150,6 +151,20 @@ function avecAnnee(v, avant, change) {
   if (change) return { ...v, idealSource: v.ideal ? 'main' : 'estime', idealLien: '', idealVu: undefined, propose: undefined };
   if (avant && !IDENTITE.every((k) => (v[k] || '') === (avant[k] || ''))) return { ...v, propose: undefined, ...(v.idealSource !== 'main' && { idealVu: undefined, ...(v.idealSource && { idealSource: 'estime', idealLien: '' }) }) };
   return v;
+}
+// ---- Degré d'alcool ----
+// alcSource : 'etiquette', 'internet' (voir alcLien) ou '' (écrit à la main). alcVu : la photo a déjà été lue.
+const vol = (x) => `${String(x).replace('.', ',')} % vol.`;
+function blocAlcool(v, ia) {
+  if (v.alc) return `${infos([['Degré d’alcool', vol(v.alc)]])}${v.alcSource === 'internet' ? `<p class="gris">Trouvé sur internet :${lienSite(v.alcLien)}</p>` : ''}`;
+  if (recherches.has(v.id)) return '';
+  return `${infos([['Degré d’alcool', 'Non renseigné']])}${ia ? `<button class="lien" data-act="chercherCepages" data-id="${v.id}">Chercher le degré sur internet</button>` : ''}`;
+}
+async function lireDegre(id) {
+  const v = trouver(id), photo = await D.photo(v.photo);
+  if (!photo) return;
+  const alc = await IA.lireDegre(photo), n = trouver(id);
+  if (n && n.photo === v.photo && !n.alc) { await enregistrer({ ...n, alcVu: aujourdhui(), ...(alc && { alc, alcSource: 'etiquette' }) }); await montrerInfos(id); }
 }
 const IDENTITE = ['dom', 'app', 'an', 'col'];
 const champCepages = (l) => { const t = h(C.ecrire(l)); return `<label class="champ">Cépages<textarea name="cepages" rows="2" autocomplete="off" placeholder="Merlot 60 %, Cabernet franc 40 %">${t}</textarea></label><input type="hidden" name="cepInit" value="${t}">`; };
@@ -252,6 +267,7 @@ async function fiche(id) {
   const lots = v.lots.filter((l) => l.reste > 0), un = lots.length === 1, ia = await IA.active();
   return `<section class="fiche-haut sombre"><button class="rond" data-act="retour" aria-label="Retour">${ic('retour')}</button><div class="visuel" id="visuel">${bouteille(v.col, 72)}</div><div><h1${titre(v).length > 26 ? ' style="font-size:21px"' : ''}>${h(titre(v))}</h1>${sousTitre(v) ? `<p style="margin-top:6px">${h(sousTitre(v))}</p>` : ''}</div></section>
 <main style="padding-top:40px">${infos([['Pays', v.pays], ['Région', v.reg], ['Appellation', v.app], ['Couleur', v.col], ...(un ? [['En cave', bout(qte(v))], ...detailLot(lots[0]).slice(1)] : [['En cave', bout(qte(v))]])])}
+<section id="alcool">${blocAlcool(v, ia)}</section>
 <section id="ideal">${blocIdeal(v, ia)}</section>
 ${lots.length > 1 ? `<h2>Vos achats</h2>${lots.map((l) => `<section class="bloc">${infos(detailLot(l))}</section>`).join('')}` : ''}
 <section id="cepages" data-id="${v.id}">${blocCepages(v, ia)}</section>
@@ -320,19 +336,22 @@ const prov = (l, p = '') => `<div class="choix">${[['0', 'Acheté'], ['1', 'Offe
 <div class="deux" data-prov="${p}">${champ(p + 'le', l.offert ? 'Offert le' : 'Acheté le', l.le, 'type="date"')}${champ(p + 'ou', l.offert ? 'Offert par' : 'Lieu d’achat', l.offert ? l.par : l.ou, 'list="lieux" autocomplete="off"')}</div>`;
 const lieux = () => `<datalist id="lieux">${[...new Set(vins.flatMap((v) => v.lots.map((l) => (l.offert ? l.par : l.ou))).filter(Boolean))].map((x) => `<option value="${h(x)}">`).join('')}</datalist>`;
 const pas = (n, max) => `<div class="pas"><button type="button" data-act="moins" aria-label="Moins">−</button><output id="n" data-max="${max}">${n}</output><button type="button" data-act="plus" aria-label="Plus">+</button></div>`;
+const champAlc = (v) => champ('alc', 'Degré d’alcool (% vol.)', v.alc ? String(v.alc).replace('.', ',') : '', 'inputmode="decimal" autocomplete="off"');
 function verifier() {
   if (!brouillon) { setTimeout(() => aller('#/entrer', true)); return ''; }
   const v = brouillon.vin || {};
   return `${tete(brouillon.lu ? 'Vérifier le vin' : 'Entrer un vin', '#/entrer')}<main><form id="entree" novalidate style="display:contents">${identite(v)}
-<div class="deux">${champ('an', 'Année', v.an, an)}${champ('prix', '<span id="lprix">Prix payé (€)</span>', '', 'inputmode="decimal" autocomplete="off"')}</div>${couleurs(v.col)}${champCepages(brouillon.id ? cepages(v) : v.cepages)}${prov({ le: aujourdhui() })}
+<div class="deux">${champ('an', 'Année', v.an, an)}${champ('prix', '<span id="lprix">Prix payé (€)</span>', '', 'inputmode="decimal" autocomplete="off"')}</div>${couleurs(v.col)}${champAlc(v)}${champCepages(brouillon.id ? cepages(v) : v.cepages)}${prov({ le: aujourdhui() })}
 <div class="deux">${champ('ideal', 'À boire idéalement en', v.ideal, an)}${champ('casier', 'Emplacement', '', 'autocomplete="off"')}</div><input type="hidden" name="de" value="${h(v.de)}"><input type="hidden" name="a" value="${h(v.a)}">
 ${brouillon.lu && v.ideal ? '<p class="gris">Vérifiez ce qui a été lu. L’année idéale est une estimation.</p>' : ''}<div class="ligne"><b>Nombre de bouteilles</b>${pas(1, 999)}</div><div class="bas"><button class="btn">Ranger dans ma cave</button></div>${lieux()}</form></main>`;
 }
 const nombre = (t) => { const s = String(t ?? '').replace(/[\s€]/g, '').replace(',', '.'); if (!s) return null; const x = Number(s); return Number.isFinite(x) && x >= 0 ? x : NaN; };
 const lireAnnee = (t) => { t = String(t ?? '').trim(); if (!t) return null; return /^(1[89]|2[01])\d\d$/.test(t) ? +t : NaN; };
+const inchange = (form, k) => form.elements[k].value.trim() === form.elements[k].defaultValue;
 function lireVin(f) {
   const g = (k) => String(f.get(k) ?? '').trim();
-  const v = { dom: g('dom'), app: g('app'), pays: g('pays'), reg: g('reg'), col: g('col'), an: lireAnnee(g('an')), ideal: lireAnnee(g('ideal')), de: lireAnnee(g('de')), a: lireAnnee(g('a')) };
+  const v = { dom: g('dom'), app: g('app'), pays: g('pays'), reg: g('reg'), col: g('col'), an: lireAnnee(g('an')), ideal: lireAnnee(g('ideal')), de: lireAnnee(g('de')), a: lireAnnee(g('a')), alc: nombre(g('alc').replace(/%.*$/, '')) };
+  if (v.alc != null && !IA.degre(v.alc)) throw ['alc', 'Écrivez le degré d’alcool en chiffres, par exemple 13,5.'];
   if (!v.dom && !v.app) throw ['dom', 'Indiquez au moins le domaine ou l’appellation.'];
   if (!v.col) throw ['col', 'Choisissez la couleur du vin.'];
   for (const k of ['an', 'ideal', 'de', 'a']) if (Number.isNaN(v[k])) throw [k, 'Écrivez l’année avec quatre chiffres, par exemple 2021.'];
@@ -358,7 +377,10 @@ async function ranger(form) {
   // Vin reconnu tout seul : on garde ce qui était déjà écrit et on ne complète que les vides.
   if (deja && !brouillon.id) for (const k in v) if (deja[k]) v[k] = deja[k];
   const photo = brouillon.photo ? await D.ajouterPhoto(brouillon.photo) : null;
+  if (deja && brouillon.id && inchange(form, 'alc')) v.alc = deja.alc ?? null;
   const base = deja ? { ...deja } : { id: D.id(), sorties: [], lots: [] };
+  if (v.alc !== (deja?.alc ?? null)) Object.assign(base, { alcSource: !brouillon.id && brouillon.vin?.alc === v.alc ? 'etiquette' : '', alcLien: '' });
+  if (brouillon.photo) base.alcVu = brouillon.lu && brouillon.vin?.alc !== undefined ? aujourdhui() : undefined; // photo pas encore lue par Claude : le degré y sera cherché
   if (!base.cepages && !brouillon.id && brouillon.vin?.cepages?.length) Object.assign(base, { cepages: brouillon.vin.cepages, cepSource: 'etiquette' });
   // Un vin déjà connu garde son année et son origine ; sinon on retient si l'année vient de la personne ou d'une estimation.
   const lue = brouillon.vin?.ideal ?? null, changee = lireAnnee(f.get('ideal')) !== lue, garde = deja && (brouillon.id ? !changee : deja.ideal);
@@ -458,7 +480,7 @@ ${manque.length ? `<div><h2>À compléter</h2><p class="gris">Il manque un prix 
 function modifier(id) {
   const v = trouver(id);
   if (!v) return perdu();
-  return `${tete('Modifier', `#/vin/${id}`)}<main><form id="modif" data-id="${id}" novalidate style="display:contents">${identite(v)}${champ('an', 'Année', v.an, an)}${couleurs(v.col)}${champCepages(cepages(v))}
+  return `${tete('Modifier', `#/vin/${id}`)}<main><form id="modif" data-id="${id}" novalidate style="display:contents">${identite(v)}${champ('an', 'Année', v.an, an)}${couleurs(v.col)}${champAlc(v)}${champCepages(cepages(v))}
 <div class="trois" style="grid-template-columns:repeat(3,1fr)">${champ('de', 'À boire dès', v.de, an)}${champ('ideal', 'Idéal en', v.ideal, an)}${champ('a', 'Jusqu’en', v.a, an)}</div>
 ${v.lots.map((l, i) => `<section class="bloc"><h2>${v.lots.length > 1 ? `Achat ${i + 1}` : 'Provenance et stock'}</h2>${prov(l, `l${i}_`)}<div class="trois" style="grid-template-columns:repeat(3,1fr)">${champ(`l${i}_prix`, 'Prix (€)', l.prix == null ? '' : String(l.prix).replace('.', ','), 'inputmode="decimal"')}${champ(`l${i}_reste`, 'En cave', l.reste, 'inputmode="numeric"')}${champ(`l${i}_casier`, 'Emplacement', l.casier)}</div></section>`).join('')}
 <div class="bas"><button class="btn">Enregistrer</button><button type="button" class="btn clair" data-act="supprimer" data-id="${id}">Supprimer ce vin</button></div>${lieux()}</form></main>`;
@@ -471,6 +493,9 @@ async function appliquerModif(form) {
     return { ...l, ...lireLot(f, `l${i}_`), reste: r, n: Math.max(l.n, r) };
   });
   const lu = lireVin(f);
+  for (const k of ['alc', 'de', 'ideal', 'a']) if (inchange(form, k)) lu[k] = v[k] ?? null; // trouvé pendant la saisie : on ne l'efface pas
+  if (lu.alc !== (v.alc ?? null)) Object.assign(lu, { alcSource: '', alcLien: '', alcVu: aujourdhui() });
+  else if (v.alcSource === 'internet' && !IDENTITE.every((k) => (lu[k] || '') === (v[k] || ''))) Object.assign(lu, { alc: null, alcSource: '', alcLien: '' }); // autre vin ou autre année
   await enregistrer(avecAnnee(avecCepages({ ...v, ...lu, lots }, f, v), v, ['de', 'ideal', 'a'].some((k) => (lu[k] || null) !== (v[k] || null))));
   avis('Modifications enregistrées.'); remonter(['vin'], `#/vin/${v.id}`);
 }
@@ -507,15 +532,15 @@ async function reglages() {
   const version = ('caches' in window ? await caches.keys() : []).filter((x) => x.startsWith('cave-')).map((x) => +x.slice(5)).sort((x, y) => y - x)[0];
   return `${tete('Réglages')}<main><section class="bloc"><h2>Sauvegarde sur GitHub</h2>${g ? `<p>Active dans <strong>${h(g.depot)}</strong>.</p><p class="gris">${etatSauvegarde ? h(etatSauvegarde) : s ? 'Dernière sauvegarde : ' + new Date(s).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'Pas encore sauvegardé.'}</p><button class="btn clair" data-act="synchro">Sauvegarder maintenant</button><button class="lien" data-act="oublierGithub">Changer la clé</button>`
     : `<p class="gris">Vos vins et vos photos sont copiés dans votre espace privé.</p><form id="fgithub" style="display:contents">${champ('depot', 'Espace privé (compte/nom)', '', 'required placeholder="moncompte/cave-donnees" autocapitalize="off" autocomplete="off" spellcheck="false"')}${champ('cle', 'Clé GitHub', '', 'required type="password" autocomplete="off"')}<button class="btn">Activer la sauvegarde</button></form>`}</section>
-<section class="bloc"><h2>Lecture des étiquettes</h2><p>${ia?.cle ? '' : 'Gratuite : elle se fait dans votre téléphone, sans compte. Vos photos ne sont envoyées à aucun service de lecture.'}</p>${ia?.cle ? `<p>Claude est actif, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">L’année à boire et les cépages sont cherchés sur internet quand vous rangez un vin : 1 à 3 centimes par vin.</p><a class="lien" href="#/annees">Vérifier les années des vins déjà en cave</a><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="btn clair" data-act="verifierIA">Vérifier la clé</button><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
+<section class="bloc"><h2>Lecture des étiquettes</h2><p>${ia?.cle ? '' : 'Gratuite : elle se fait dans votre téléphone, sans compte. Vos photos ne sont envoyées à aucun service de lecture.'}</p>${ia?.cle ? `<p>Claude est actif, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">L’année à boire, les cépages et le degré s’il n’est pas sur l’étiquette sont cherchés sur internet quand vous rangez un vin : 1 à 3 centimes par vin.</p><a class="lien" href="#/annees">Vérifier les années des vins déjà en cave</a><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="btn clair" data-act="verifierIA">Vérifier la clé</button><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
     : `<p class="gris">En option, Claude lit plus précisément et conseille un vin pour tous les plats. Ce service est payant à l’usage.</p><form id="fia" style="display:contents">${champ('cle', 'Clé Claude', '', 'required type="password" autocomplete="off"')}<label class="champ">Niveau<select name="modele">${Object.entries(IA.MODELES).map(([k, m]) => `<option value="${k}">${m.nom}</option>`).join('')}</select></label><button class="btn">Activer Claude</button></form>`}</section>
 <section class="bloc"><h2>Exporter</h2><p class="gris">Un fichier de toute votre cave, à ouvrir avec Excel.</p><button class="btn clair" data-act="exporter">Télécharger ma cave</button></section>${version ? `<p class="gris">Version ${version} de l’application</p>` : ''}</main>`;
 }
 function exporter() {
   // Une cellule qui commence par = + - @ serait lue comme une formule par Excel.
   const c = (x) => { let t = typeof x === 'number' ? String(x).replace('.', ',') : String(x ?? ''); if (typeof x === 'string' && /^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
-  const l = [['Domaine', 'Pays', 'Région', 'Appellation', 'Couleur', 'Année', 'Cépages', 'À boire dès', 'Idéal en', 'Jusqu’en', 'En cave', 'Emplacement', 'Provenance', 'Date', 'Lieu ou personne', 'Prix ou valeur (€)']];
-  for (const v of vins.filter((x) => !x.sup)) for (const x of v.lots) l.push([v.dom, v.pays, v.reg, v.app, v.col, v.an, C.ecrire(cepages(v)), v.de, v.ideal, v.a, x.reste, x.casier, x.offert ? 'Offert' : 'Acheté', jour(x.le), x.offert ? x.par : x.ou, x.prix]);
+  const l = [['Domaine', 'Pays', 'Région', 'Appellation', 'Couleur', 'Année', 'Degré (% vol.)', 'Cépages', 'À boire dès', 'Idéal en', 'Jusqu’en', 'En cave', 'Emplacement', 'Provenance', 'Date', 'Lieu ou personne', 'Prix ou valeur (€)']];
+  for (const v of vins.filter((x) => !x.sup)) for (const x of v.lots) l.push([v.dom, v.pays, v.reg, v.app, v.col, v.an, v.alc, C.ecrire(cepages(v)), v.de, v.ideal, v.a, x.reste, x.casier, x.offert ? 'Offert' : 'Acheté', jour(x.le), x.offert ? x.par : x.ou, x.prix]);
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + l.map((r) => r.map(c).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   a.download = `ma-cave-${aujourdhui()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 }
@@ -550,7 +575,12 @@ async function afficher() {
   const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), pays: () => pays(arg, filtre), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, recus, annees, resume, rentres, sortis, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
   if (moi !== tour) return;
   app.innerHTML = html;
-  if (page === 'vin' && trouver(arg) && aChercher(trouver(arg))) IA.active().then((ia) => ia && moi === tour && chercher(arg)).catch(panne);
+  if (page === 'vin' && trouver(arg)) IA.active().then(async (ia) => {
+    const v = trouver(arg);
+    if (!ia || !v || moi !== tour) return;
+    if (!v.alc && !v.alcVu && v.photo) await lireDegre(arg).catch(console.error); // sans réussite, on réessaiera à la prochaine ouverture
+    if (moi === tour && trouver(arg) && aChercher(trouver(arg))) await chercher(arg);
+  }).catch(panne);
   const cle = ['vin', 'confirmer'].includes(page) && trouver(arg)?.photo;
   if (cle) D.photo(cle).then((b) => { const z = document.getElementById('visuel'); if (!b || !z || moi !== tour) return; URL.revokeObjectURL(urlPhoto); urlPhoto = URL.createObjectURL(b); const i = new Image(); i.alt = 'Photo de l’étiquette'; i.src = urlPhoto;
     const v = document.createElement('button'); v.dataset.act = 'agrandir'; v.setAttribute('aria-label', 'Voir l’étiquette en grand'); v.append(i); z.replaceChildren(v); }).catch(() => {});

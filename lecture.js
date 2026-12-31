@@ -93,5 +93,7 @@ export function trier(lignes, anneeActuelle = new Date().getFullYear()) {
   // La durée de garde vaut pour la couleur habituelle de l'appellation ; un rosé se boit jeune.
   const g = col === 'Rosé' ? [0, 1, 2] : a?.garde;
   const plus = (k) => (an && g ? an + g[k] : null);
-  return { lisible: !!(dom || a || an), dom: beau(dom), app: a?.nom || '', pays: a?.pays || '', reg: a?.reg || '', col, an, de: plus(0), ideal: plus(1), a: plus(2) };
+  // Degré : « 13,5 % vol. » ou « Alc. 13.5% ». Absent (undefined) s'il n'est pas lu.
+  const brut = l.map((x) => x.t).join('\n'), d = /(?<![\d.,])(\d{1,2}(?:[.,]\d)?)\s*%\s*(?:vol|alc)/i.exec(brut) || /alc\w*[ .:]*(\d{1,2}(?:[.,]\d)?)\s*%/i.exec(brut), alc = d ? +d[1].replace(',', '.') : 0;
+  return { ...(alc >= 5 && alc <= 25 && { alc }), lisible: !!(dom || a || an), dom: beau(dom), app: a?.nom || '', pays: a?.pays || '', reg: a?.reg || '', col, an, de: plus(0), ideal: plus(1), a: plus(2) };
 }
