@@ -61,8 +61,9 @@ function blocCepages(v, ia, message = '') {
   const site = lienSite(v.cepLien);
   const origine = !l.length ? '' : !v.cepages ? 'Estimation d’après l’appellation, à corriger avec « Modifier ».'
     : { etiquette: 'Lu sur l’étiquette.', millesime: `Trouvé sur internet pour ${v.an} :${site}`, domaine: `Trouvé sur internet pour ce vin, sans précision ${v.an ? `pour ${v.an}` : 'd’année'} :${site}`, appellation: `Estimation d’après l’appellation, à corriger avec « Modifier ».${site}` }[v.cepSource] || '';
-  return `<h2>Cépages</h2>${l.length ? `<ul class="cepages">${l.map((c) => `<li><span>${h(c.nom)}</span><b>${c.part == null ? '' : C.pourcent(c.part)}</b>${c.part ? `<i style="width:${Math.min(100, c.part)}%"></i>` : ''}</li>`).join('')}</ul>` : encours ? '' : '<p>Non renseignés.</p>'}
-${encours ? '<p class="gris" role="status">Recherche sur internet…</p>' : `${origine ? `<p class="gris">${origine}</p>` : ''}${message ? `<p class="gris">${h(message)}</p>` : ''}${ia && (!l.length || !['', 'millesime'].includes(v.cepSource)) ? `<button class="lien" data-act="chercherCepages" data-id="${v.id}">${v.cepVu ? 'Chercher à nouveau' : 'Chercher sur internet'}</button>` : ''}${!ia && !v.cepages ? '<p class="gris">Avec Claude activé dans les réglages, l’application les cherche sur internet.</p>' : ''}`}`;
+  const bouton = !encours && ia && (!l.length || !['', 'millesime'].includes(v.cepSource)) ? `<button class="lien" data-act="chercherCepages" data-id="${v.id}">${v.cepVu ? 'Chercher à nouveau' : 'Chercher sur internet'}</button>` : '';
+  return `<div class="ligne"><h2>Cépages</h2>${bouton}</div>${l.length ? `<ul class="cepages">${l.map((c) => `<li><span>${h(c.nom)}</span><i>${c.part ? `<i style="width:${Math.min(100, c.part)}%"></i>` : ''}</i><b>${c.part == null ? '' : C.pourcent(c.part)}</b></li>`).join('')}</ul>` : encours ? '' : '<p>Non renseignés.</p>'}
+${encours ? '<p class="gris" role="status">Recherche sur internet…</p>' : `${origine ? `<p class="gris">${origine}</p>` : ''}${message ? `<p class="gris">${h(message)}</p>` : ''}${!ia && !v.cepages ? '<p class="gris">Avec Claude activé dans les réglages, l’application les cherche sur internet.</p>' : ''}`}`;
 }
 // ---- Année à boire ----
 // idealSource : 'estime' (pas encore vérifiée), 'internet' (vérifiée, voir idealLien), 'main' (écrite ou gardée par la personne), absent pour les vins d'avant la version 20.
@@ -72,8 +73,8 @@ const proposition = (v) => `<div class="note"><p>Année proposée : <b>${periode
 function blocIdeal(v, ia) {
   const pos = v.ideal && v.de && v.a > v.de ? Math.max(0, Math.min(100, ((v.ideal - v.de) / (v.a - v.de)) * 100)) : null;
   const origine = !v.ideal ? '' : v.idealSource === 'internet' ? `Vérifié sur internet :${lienSite(v.idealLien)}` : v.idealSource === 'main' ? '' : v.idealVu ? 'Estimation : la recherche sur internet n’a pas donné d’année.' : 'Estimation, pas vérifiée sur internet.';
-  return `${v.ideal ? `<h2>À boire idéalement en ${v.ideal}</h2>${pos == null ? '' : `<div class="frise" aria-hidden="true"><i style="left:${pos}%"></i></div><div class="ligne"><span>Dès ${v.de}</span><span>Jusqu’en ${v.a}</span></div>`}` : ''}${origine ? `<p class="gris">${origine}</p>` : ''}${v.propose ? proposition(v)
-    : ia && v.an && !v.idealVu && !recherches.has(v.id) ? `<button class="lien" data-act="chercherCepages" data-id="${v.id}">Vérifier l’année sur internet</button>` : ''}`;
+  const bouton = !v.propose && ia && v.an && !v.idealVu && !recherches.has(v.id) ? `<button class="lien" data-act="chercherCepages" data-id="${v.id}" aria-label="Vérifier l’année sur internet">${v.ideal ? 'Vérifier' : 'Vérifier l’année sur internet'}</button>` : '';
+  return `${v.ideal || bouton ? `<div class="ligne">${v.ideal ? `<h2>À boire idéalement en ${v.ideal}</h2>` : ''}${bouton}</div>` : ''}${pos == null ? '' : `<div class="ligne"><span>Dès ${v.de}</span><div class="frise" aria-hidden="true"><i style="left:${pos}%"></i></div><span>Jusqu’en ${v.a}</span></div>`}${origine ? `<p class="gris">${origine}</p>` : ''}${v.propose ? proposition(v) : ''}`;
 }
 async function montrerInfos(id, message) {
   const ia = await IA.active(), z = document.getElementById('cepages'), v = trouver(id);
@@ -156,9 +157,9 @@ function avecAnnee(v, avant, change) {
 // alcSource : 'etiquette', 'internet' (voir alcLien) ou '' (écrit à la main). alcVu : la photo a déjà été lue.
 const vol = (x) => `${String(x).replace('.', ',')} % vol.`;
 function blocAlcool(v, ia) {
-  if (v.alc) return `${infos([['Degré d’alcool', vol(v.alc)]])}${v.alcSource === 'internet' ? `<p class="gris">Trouvé sur internet :${lienSite(v.alcLien)}</p>` : ''}`;
-  if (recherches.has(v.id)) return '';
-  return `${infos([['Degré d’alcool', 'Non renseigné']])}${ia ? `<button class="lien" data-act="chercherCepages" data-id="${v.id}">Chercher le degré sur internet</button>` : ''}`;
+  const cherche = recherches.has(v.id);
+  return `<dt>Degré d’alcool</dt><dd>${v.alc ? vol(v.alc) : cherche ? '…' : 'Non renseigné'}</dd>${v.alc ? (v.alcSource === 'internet' ? `<dd class="gris">${lienSite(v.alcLien)}</dd>` : '')
+    : ia && !cherche ? `<dd><button class="lien" data-act="chercherCepages" data-id="${v.id}" aria-label="Chercher le degré sur internet">Chercher</button></dd>` : ''}`;
 }
 async function lireDegre(id) {
   const v = trouver(id), photo = await D.photo(v.photo);
@@ -259,19 +260,19 @@ function liste(col, tri = 'an', sens = 1) {
 <main>${(k === 'reg' ? ecranPays(l, col, sens) : l.map((v) => rang(v, undefined, k === 'prix')).join('')) || '<p class="gris">Aucune bouteille pour le moment.</p>'}</main>${nav('cave')}`;
 }
 
-const detailLot = (l) => [['Quantité restante', bout(l.reste)], ['Emplacement', l.casier], [l.offert ? 'Valeur' : 'Prix par bouteille', euro(l.prix)], [l.offert ? 'Offert le' : 'Acheté le', jour(l.le)], [l.offert ? 'Offert par' : 'Lieu d’achat', l.offert ? l.par : l.ou]];
-const infos = (l) => `<dl class="infos">${l.filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`;
+const detailLot = (l) => [[l.offert ? 'Offert le' : 'Acheté le', jour(l.le)], [l.offert ? 'Offert par' : 'Lieu d’achat', l.offert ? l.par : l.ou], [l.offert ? 'Valeur' : 'Prix unitaire', euro(l.prix)], ['Emplacement', l.casier]];
+const ligneLot = (l) => `<li><b>${bout(l.reste)}</b><b>${euro(l.prix)}</b><span class="gris">${[`${l.offert ? 'Offert' : 'Acheté'}${l.le ? ` le ${jour(l.le)}` : ''}`, l.offert ? l.par && `par ${l.par}` : l.ou, l.casier && `emplacement ${l.casier}`].filter(Boolean).map(h).join(', ')}</span></li>`;
+const infos = (l, fin = '') => `<dl class="infos">${l.filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${h(v)}</dd></div>`).join('')}${fin}</dl>`;
 async function fiche(id) {
   const v = trouver(id);
   if (!v) return perdu();
   const lots = v.lots.filter((l) => l.reste > 0), un = lots.length === 1, ia = await IA.active();
-  return `<section class="fiche-haut sombre"><button class="rond" data-act="retour" aria-label="Retour">${ic('retour')}</button><div class="visuel" id="visuel">${bouteille(v.col, 72)}</div><div><h1${titre(v).length > 26 ? ' style="font-size:21px"' : ''}>${h(titre(v))}</h1>${sousTitre(v) ? `<p style="margin-top:6px">${h(sousTitre(v))}</p>` : ''}</div></section>
-<main style="padding-top:40px">${infos([['Pays', v.pays], ['Région', v.reg], ['Appellation', v.app], ['Couleur', v.col], ...(un ? [['En cave', bout(qte(v))], ...detailLot(lots[0]).slice(1)] : [['En cave', bout(qte(v))]])])}
-<section id="alcool">${blocAlcool(v, ia)}</section>
+  return `<section class="fiche-haut sombre"><button class="rond" data-act="retour" aria-label="Retour">${ic('retour')}</button><div class="visuel" id="visuel">${bouteille(v.col, 40)}</div><div><h1${titre(v).length > 40 ? ' style="font-size:18px"' : ''}>${h(titre(v))}</h1>${sousTitre(v) ? `<p style="margin-top:4px">${h(sousTitre(v))}</p>` : ''}</div></section>
+<main class="fiche">${infos([['Pays', v.pays], ['Région', v.reg], ['Appellation', v.app], ['Couleur', v.col], ['En cave', bout(qte(v))]], `<div id="alcool">${blocAlcool(v, ia)}</div>${un ? detailLot(lots[0]).filter(([, x]) => x).map(([k, x]) => `<div><dt>${k}</dt><dd>${h(x)}</dd></div>`).join('') : ''}`)}
 <section id="ideal">${blocIdeal(v, ia)}</section>
-${lots.length > 1 ? `<h2>Vos achats</h2>${lots.map((l) => `<section class="bloc">${infos(detailLot(l))}</section>`).join('')}` : ''}
 <section id="cepages" data-id="${v.id}">${blocCepages(v, ia)}</section>
-<div class="bas">${qte(v) ? `<a class="btn" href="#/confirmer/${v.id}">Sortir une bouteille</a>` : ''}<button class="btn clair" data-act="ajouter" data-id="${v.id}">En ajouter</button><a class="lien" href="#/modifier/${v.id}">Modifier</a></div></main>`;
+${lots.length > 1 ? `<section><h2>Vos achats</h2><ul class="achats">${lots.map(ligneLot).join('')}</ul></section>` : ''}</main>
+<div class="actions">${qte(v) ? `<a class="btn" href="#/confirmer/${v.id}">Sortir une bouteille</a>` : ''}<button class="btn clair" data-act="ajouter" data-id="${v.id}">En ajouter</button><a class="btn clair" href="#/modifier/${v.id}">Modifier</a></div>`;
 }
 const perdu = () => `${tete('Vin introuvable')}<main><p>Ce vin n’est plus dans votre cave.</p><a class="btn" href="#/cave">Voir ma cave</a></main>`;
 
