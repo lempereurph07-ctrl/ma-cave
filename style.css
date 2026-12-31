@@ -44,8 +44,8 @@ input[type=date]{padding-right:6px}
 .recherche{display:flex;align-items:center;gap:8px;height:46px;padding:0 12px;border-radius:12px;background:#fff;color:var(--gris)}.recherche input{flex:1;border:0;background:none;color:var(--encre);outline:0;height:100%}
 .barre{flex:none;padding:12px 16px 10px;border-bottom:1px solid var(--trait);display:flex;flex-direction:column;gap:6px}
 .pas{display:flex;align-items:center;gap:8px}.pas button{width:44px;height:44px;border:0;border-radius:12px;background:var(--pale);color:var(--vin);font-size:24px;font-weight:700;cursor:pointer}.pas output{width:36px;text-align:center;font-size:22px;font-weight:700}
-.fiche-haut{flex:none;height:250px;display:flex;align-items:flex-end;gap:20px;padding:0 20px;position:relative}.fiche-haut .rond{position:absolute;left:6px;top:calc(6px + env(safe-area-inset-top))}
-.fiche-haut .visuel{margin:0 0 -26px 34px;flex:none}.fiche-haut img{width:128px;height:190px;object-fit:cover;border-radius:12px;display:block}.fiche-haut div:last-child{padding-bottom:22px}.fiche-haut h1{font-size:26px;overflow-wrap:anywhere}.fiche-haut .an{font-size:26px;font-weight:500}
+.fiche-haut{flex:none;min-height:250px;padding:calc(56px + env(safe-area-inset-top)) 20px 0;display:flex;align-items:flex-end;gap:20px;position:relative}.fiche-haut .rond{position:absolute;left:6px;top:calc(6px + env(safe-area-inset-top))}
+.fiche-haut .visuel{margin:0 0 -26px 34px;flex:none}.fiche-haut img{width:128px;height:190px;object-fit:cover;border-radius:12px;display:block}.fiche-haut div:last-child{padding-bottom:22px;min-width:0}.fiche-haut h1{font-size:26px;overflow-wrap:anywhere}
 .infos{display:grid;grid-template-columns:1fr 1fr;gap:12px}.infos dt{font-size:14px;color:var(--gris)}.infos dd{margin:0;font-size:18px;font-weight:700;overflow-wrap:anywhere}
 dl{margin:0}
 .frise{position:relative;height:14px;margin:12px 12px 8px;border-radius:7px;background:var(--rose)}.frise i{position:absolute;top:-5px;width:24px;height:24px;margin-left:-12px;border-radius:12px;background:var(--vin)}

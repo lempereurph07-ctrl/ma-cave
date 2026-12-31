@@ -165,7 +165,9 @@ function avecCepages(v, f, avant) {
 const cmp = (a, b, k) => (k === 'prix' ? prix(a) ?? 1e9 : a[k] || 1e9) - (k === 'prix' ? prix(b) ?? 1e9 : b[k] || 1e9);
 const lieu = (v) => [v.reg, v.pays].filter((x, i, l) => x && l.indexOf(x) === i).join(', ');
 // Première ligne : le nom et l'année, en gras ; dessous, l'appellation.
-const intitule = (v) => `<b>${h([v.dom || v.app, v.an].filter(Boolean).join(' '))}</b>${v.dom && v.app ? `<small class="app">${h(v.app)}</small>` : ''}`;
+const titre = (v) => [v.dom || v.app, v.an].filter(Boolean).join(' ');
+const sousTitre = (v) => (v.dom ? v.app || '' : '');
+const intitule = (v) => `<b>${h(titre(v))}</b>${sousTitre(v) ? `<small class="app">${h(sousTitre(v))}</small>` : ''}`;
 // Sans année « jusque », on ne donne que l'année idéale : rien n'est inventé.
 const aBoire = (v) => (!v.ideal ? '' : v.a > v.ideal ? `À boire entre ${v.ideal} et ${v.a}` : `À boire en ${v.ideal}`);
 // La quantité et les années à boire ressortent ; le prix ne passe devant que dans le tri par prix.
@@ -248,7 +250,7 @@ async function fiche(id) {
   const v = trouver(id);
   if (!v) return perdu();
   const lots = v.lots.filter((l) => l.reste > 0), un = lots.length === 1, ia = await IA.active();
-  return `<section class="fiche-haut sombre"><button class="rond" data-act="retour" aria-label="Retour">${ic('retour')}</button><div class="visuel" id="visuel">${bouteille(v.col, 72)}</div><div><h1>${h(v.app || v.dom)}</h1><div class="an">${v.an || ''}</div><div>${v.app ? h(v.dom) : ''}</div></div></section>
+  return `<section class="fiche-haut sombre"><button class="rond" data-act="retour" aria-label="Retour">${ic('retour')}</button><div class="visuel" id="visuel">${bouteille(v.col, 72)}</div><div><h1${titre(v).length > 26 ? ' style="font-size:21px"' : ''}>${h(titre(v))}</h1>${sousTitre(v) ? `<p style="margin-top:6px">${h(sousTitre(v))}</p>` : ''}</div></section>
 <main style="padding-top:40px">${infos([['Pays', v.pays], ['Région', v.reg], ['Appellation', v.app], ['Couleur', v.col], ...(un ? [['En cave', bout(qte(v))], ...detailLot(lots[0]).slice(1)] : [['En cave', bout(qte(v))]])])}
 <section id="ideal">${blocIdeal(v, ia)}</section>
 ${lots.length > 1 ? `<h2>Vos achats</h2>${lots.map((l) => `<section class="bloc">${infos(detailLot(l))}</section>`).join('')}` : ''}
@@ -372,7 +374,7 @@ function confirmer(id) {
   const v = trouver(id), q = v && qte(v);
   if (!q) return perdu();
   const lots = v.lots.filter((l) => l.reste > 0);
-  return `${tete('Est-ce bien ce vin ?', '#/sortir')}<main><div class="carte" style="background:var(--rose)"><div class="visuel" id="visuel">${bouteille(v.col, 68)}</div><div><b>${h(nomVin(v))}</b><p style="margin-top:8px">${h(v.dom)}</p><p>${h([lieu(v), v.col].filter(Boolean).join(', '))}</p>${v.ideal ? `<p style="margin-top:8px">À boire en ${v.ideal}</p>` : ''}</div></div>
+  return `${tete('Est-ce bien ce vin ?', '#/sortir')}<main><div class="carte" style="background:var(--rose)"><div class="visuel" id="visuel">${bouteille(v.col, 68)}</div><div><b>${h(titre(v))}</b><p style="margin-top:8px">${h(sousTitre(v))}</p><p>${h([lieu(v), v.col].filter(Boolean).join(', '))}</p>${v.ideal ? `<p style="margin-top:8px">À boire en ${v.ideal}</p>` : ''}</div></div>
 <form id="sortie" data-id="${v.id}" style="display:contents">${lots.length > 1 ? `<label class="champ">Quel achat ?<select name="lot">${lots.map((l) => `<option value="${l.id}">${h([jour(l.le), l.offert ? l.par : l.ou, l.casier, l.reste + ' en cave'].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>` : lots[0].casier ? `<p>Emplacement <strong>${h(lots[0].casier)}</strong></p>` : ''}
 <div class="ligne"><b>Bouteilles à sortir</b>${pas(1, lots[0].reste)}</div><dl class="infos"><div><dt>En cave</dt><dd style="font-size:30px">${q}</dd></div><div><dt>Après la sortie</dt><dd id="apres" data-q="${q}" style="font-size:30px;color:var(--vin)">${q - 1}</dd></div></dl>
 <div class="ligne"><b>Pour offrir ?</b><div class="choix" style="width:150px">${[['0', 'Non'], ['1', 'Oui']].map(([x, t]) => `<label><input type="radio" name="offrir" value="${x}"${x === '0' ? ' checked' : ''}>${t}</label>`).join('')}</div></div>
@@ -493,7 +495,7 @@ async function conseiller() {
   } else { r = conseilSimple(plat, l); note = 'Conseil simple, d’après le type de plat.'; }
   if (moi !== demande) return;
   const c = r.map((x) => ({ ...x, v: trouver(x.id) })).filter((x) => x.v), m = c[0];
-  etat.conseil = !m ? `<p>Je n’ai pas trouvé d’accord convaincant pour ce plat dans votre cave.</p>${note ? `<p class="gris">${h(note)}</p>` : ''}` : `<h2>Je vous conseille</h2><div class="carte sombre">${bouteille(m.v.col, 50)}<div><b>${h(nomVin(m.v))}</b><p style="margin:4px 0 8px">${h(m.v.dom)}</p><p style="font-size:15px">${h(m.raison)}</p></div></div>
+  etat.conseil = !m ? `<p>Je n’ai pas trouvé d’accord convaincant pour ce plat dans votre cave.</p>${note ? `<p class="gris">${h(note)}</p>` : ''}` : `<h2>Je vous conseille</h2><div class="carte sombre">${bouteille(m.v.col, 50)}<div><b>${h(titre(m.v))}</b><p style="margin:4px 0 8px">${h(sousTitre(m.v))}</p><p style="font-size:15px">${h(m.raison)}</p></div></div>
 <div class="ligne gris"><span>${m.v.ideal ? `À boire en ${m.v.ideal}` : ''}</span><span>${qte(m.v)} en cave</span><span>${h(m.v.lots.find((x) => x.reste > 0)?.casier && 'Emplacement ' + m.v.lots.find((x) => x.reste > 0).casier)}</span></div><a class="btn" href="#/confirmer/${m.v.id}">Sortir cette bouteille</a>
 ${c.length > 1 ? `<div><h2>Sinon, dans votre cave</h2>${c.slice(1).map((x) => rang(x.v)).join('')}</div>` : ''}${note ? `<p class="gris">${h(note)}</p>` : ''}`;
   const zone = document.getElementById('conseil'); if (zone) zone.innerHTML = etat.conseil;
