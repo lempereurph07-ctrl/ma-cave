@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Chacun ne lit et n'écrit que dans sa propre cave.
+    match /caves/{uid} {
+      function moi() { return request.auth != null && request.auth.uid == uid; }
+      match /vins/{vin} {
+        allow read, delete: if moi();
+        allow create: if moi() && vinValable();
+        allow update: if moi() && vinValable() && request.resource.data.maj > resource.data.maj;
+        function vinValable() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['maj', 'd', 't']) && d.maj is int && d.d is string && d.d.size() < 100000 && d.t == request.time;
+        }
+      }
+      match /photos/{photo} {
+        allow read, delete: if moi();
+        allow create, update: if moi() && request.resource.data.keys().hasOnly(['image']) && request.resource.data.image is bytes;
+      }
+    }
+  }
+}

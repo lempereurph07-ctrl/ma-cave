@@ -76,6 +76,8 @@ dialog.photo button{position:absolute;right:12px;top:calc(12px + env(safe-area-i
 .vigne .tuile{align-items:center;text-align:center;background:color-mix(in srgb,var(--fond) 77%,transparent)}.vigne .c-Rouge{--fond:var(--Rouge)}.vigne .c-Blanc{--fond:var(--Blanc)}.vigne .c-Rosé{--fond:var(--Rosé)}.vigne .c-Champagne{--fond:var(--Champagne)}.vigne .c-Bulles{--fond:var(--Bulles)}
 .fiche .infos{grid-template-columns:repeat(3,1fr);gap:8px 10px}.fiche .infos dt{font-size:13px}.fiche .infos dd{font-size:16px;line-height:1.2}.fiche .infos dd.gris{font-size:13px;font-weight:400}
 .fiche .note .btn{min-height:44px;font-size:16px}
+details summary{min-height:44px;display:flex;align-items:center;font-weight:600;text-decoration:underline;cursor:pointer}details ol{margin:0 0 8px;padding-left:22px;font-size:15px}details li{margin-bottom:8px}details a{color:var(--vin);font-weight:600}details form{gap:10px}
+.accueillir{min-height:calc(420px + env(safe-area-inset-top))!important}.accueillir h1{font-size:34px}
 .cote{display:contents}.cote>*{flex:none}
 /* Ordinateur : toute la largeur. Rien ici ne concerne le téléphone. */
 @media(min-width:900px){

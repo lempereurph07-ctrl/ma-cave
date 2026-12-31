@@ -1,6 +1,6 @@
-const V = 'cave-32'; // à augmenter à chaque publication : c'est ce qui déclenche la mise à jour sur les téléphones
+const V = 'cave-33'; // à augmenter à chaque publication : c'est ce qui déclenche la mise à jour sur les téléphones
 const L = 'lecteur-1'; // gros fichiers de lecture : gardés tels quels, à renommer si on les change
-const F = ['./', 'index.html', 'style.css', 'app.js', 'donnees.js', 'ia.js', 'accords.js', 'lecture.js', 'appellations.js', 'cepages.js', 'achats.js', 'manifest.webmanifest', 'vendor/anthropic.js', 'vendor/hanken.woff2', 'icones/accueil.avif', 'icones/180.png', 'icones/192.png', 'icones/512.png'];
+const F = ['./', 'index.html', 'style.css', 'app.js', 'donnees.js', 'compte.js', 'config.js', 'ia.js', 'accords.js', 'lecture.js', 'appellations.js', 'cepages.js', 'achats.js', 'manifest.webmanifest', 'vendor/anthropic.js', 'vendor/hanken.woff2', 'icones/accueil.avif', 'icones/180.png', 'icones/192.png', 'icones/512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V)
   .then((c) => c.addAll(F.map((f) => new Request(f, { cache: 'reload' })))) // « reload » : sans passer par la mémoire du navigateur
   .then(() => self.skipWaiting())));

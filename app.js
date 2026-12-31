@@ -1,4 +1,5 @@
 import * as D from './donnees.js';
+import * as Compte from './compte.js';
 import * as IA from './ia.js';
 import * as Lecture from './lecture.js';
 import { conseilSimple } from './accords.js';
@@ -40,13 +41,31 @@ const charger = async () => { vins = (await D.tousLesVins()).map((v) => fusionne
 const enregistrer = async (v) => { const s = await D.enregistrer(fusionner(v)); await charger(); planifier(); return s; };
 let minuteur;
 const planifier = () => { clearTimeout(minuteur); minuteur = setTimeout(sauvegarder, 1200); };
+let transfert = null; // texte de l'étape en cours, pendant la copie de l'ancienne sauvegarde vers le compte
 async function sauvegarder() {
-  if (!(await D.lire('github'))) return;
+  const g = await D.lire('github'), c = await Compte.actuel();
+  if (transfert || (!c && !g)) return;
   try {
+    if (c && g) return await copier();
     const change = await D.synchroniser();
     etatSauvegarde = '';
     if (change) { await charger(); if (/^#?\/?(cave.*|liste.*|pays.*)?$/.test(location.hash) && !document.activeElement?.matches('input')) afficher(); }
   } catch (e) { etatSauvegarde = e instanceof TypeError ? '' : e.message; if (etatSauvegarde) avis(etatSauvegarde); }
+}
+async function copier() {
+  const dire = (t) => { transfert = t; const z = document.getElementById('etape'); if (z) z.textContent = t; };
+  dire('Préparation…');
+  const ici = () => /^#\/transfert/.test(location.hash);
+  try {
+    const n = await Compte.transferer(dire);
+    transfert = null; etatSauvegarde = ''; await charger();
+    const t = `${n.vins} vin${n.vins > 1 ? 's' : ''} et ${n.photos} photo${n.photos > 1 ? 's' : ''} copiés et vérifiés.${n.absentes ? ` ${n.absentes} photo${n.absentes > 1 ? 's' : ''} manquai${n.absentes > 1 ? 'en' : ''}t déjà dans l’ancienne sauvegarde.` : ''}`;
+    if (ici()) fini('Votre cave est dans votre compte', `${t} L’ancienne copie reste en place sur GitHub.`); else avis(t);
+  } catch (e) {
+    transfert = null; await charger();
+    etatSauvegarde = e instanceof TypeError ? 'Connexion perdue pendant la copie de votre cave. Elle reprendra toute seule.' : e.message;
+    avis(etatSauvegarde); if (ici()) aller('#/', true);
+  }
 }
 
 // ---- Cépages ----
@@ -201,10 +220,11 @@ const rang = (v, lien = `#/vin/${v.id}`, parPrix = false) => {
 
 async function accueil() {
   const l = enCave(), a = l.filter(maintenant).sort(parFin);
-  const g = await D.lire('github');
+  const c = await Compte.actuel(), g = await D.lire('github');
+  if (Compte.possible && !c && !g && !vins.length && !(await D.lire('sansCompte'))) return bienvenue();
   return `<section class="hero sombre vigne"><div class="ligne"><h1>Ma cave</h1><span class="ligne"><span class="total"><b>${l.reduce((t, v) => t + qte(v), 0)}</b> bouteilles</span><a class="rond" href="#/reglages" aria-label="Réglages">${ic('reglages')}</a></span></div>
 <div class="tuiles">${IA.COULEURS.map((c) => `<a class="tuile c-${c}" href="#/liste/${encodeURIComponent(c)}"><b>${l.filter((v) => v.col === c).reduce((t, v) => t + qte(v), 0)}</b>${LISTES[c]}</a>`).join('')}</div></section>
-<main class="accueil"><div class="cote">${!g ? '<p class="note">Vos vins ne sont enregistrés que sur cet appareil. <a href="#/reglages">Activer la sauvegarde</a></p>' : etatSauvegarde ? `<p class="note">${h(etatSauvegarde)} <a href="#/reglages">Ouvrir les réglages</a></p>` : ''}
+<main class="accueil"><div class="cote">${c?.perdu ? '<p class="note">Votre cave n’est plus sauvegardée. <a href="#/connexion">Se reconnecter</a></p>' : !c && !g ? `<p class="note">Vos vins ne sont enregistrés que sur cet appareil. ${Compte.possible ? '<a href="#/creer">Créer un compte</a>' : '<a href="#/reglages">Activer la sauvegarde</a>'}</p>` : etatSauvegarde ? `<p class="note">${h(etatSauvegarde)} <a href="#/reglages">Ouvrir les réglages</a></p>` : ''}
 <div class="deux"><a class="grand" href="#/entrer">${ic('entrer', 26)}Entrer un vin</a><a class="grand clair" href="#/sortir">${ic('sortir', 26)}Sortir un vin</a></div>
 <a class="plat" href="#/accord">${ic('accord', 28)}<span><b>Que mangez-vous ?</b>Trouver le bon vin dans ma cave</span>${ic('suite', 20)}</a>
 ${a.length ? `<div><div class="ligne"><h2>À boire cette année</h2>${a.length > 3 ? `<a class="lien" href="#/aboire">Voir les ${a.length} vins</a>` : ''}</div>${a.slice(0, 3).map((v) => rang(v)).join('')}</div>` : l.length ? '' : '<p class="gris">Votre cave est vide. Photographiez une première étiquette avec « Entrer un vin ».</p>'}</div><div class="cote"><a class="rang" href="#/offerts">${ic('cadeau')}<span><b>Vins offerts</b></span><span class="gris" style="flex:none">${bout(cadeaux().reduce((t, x) => t + x.s.n, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/recus">${ic('cadeau')}<span><b>Vins reçus</b></span><span class="gris" style="flex:none">${bout(cadeauxRecus().reduce((t, x) => t + x.l.reste, 0))}</span>${ic('suite', 20)}</a><a class="rang" style="margin-top:-14px" href="#/declin">${ic('declin')}<span><b>Vins en déclin</b></span><span class="gris" style="flex:none">${bout(l.filter(enDeclin).reduce((t, v) => t + qte(v), 0))}</span>${ic('suite', 20)}</a>${[['rentres', 'Derniers vins rentrés', 'entrer'], ['sortis', 'Derniers vins sortis', 'sortir']].map(([k, t, i]) => `<a class="rang" style="margin-top:-14px" href="#/${k}">${ic(i)}<span><b>${t}</b></span>${ic('suite', 20)}</a>`).join('')}<a class="rang" style="margin-top:-14px" href="#/resume">${ic('resume')}<span><b>Résumé par année</b></span>${ic('suite', 20)}</a></div></main>${nav('')}`;
@@ -424,7 +444,7 @@ async function sortir(form) {
 function fini(titre, message, annuler, verif) {
   etat.fini = { titre, message, annuler, verif }; aller('#/fini', true);
 }
-const ecranFini = () => { if (!etat.fini) { setTimeout(() => aller('#/', true)); return ''; } return `<div class="plein sombre">${ic('ok', 64)}<h1>${etat.fini.titre}</h1><p>${h(etat.fini.message)}</p>${etat.fini.verif ? `<p id="verif" role="status" data-id="${etat.fini.verif}" style="font-size:16px"></p>` : ''}<a class="btn blanc" href="#/">Retour à l’accueil</a><button class="lien" data-act="annuler">Annuler</button></div>`; };
+const ecranFini = () => { if (!etat.fini) { setTimeout(() => aller('#/', true)); return ''; } return `<div class="plein sombre">${ic('ok', 64)}<h1>${etat.fini.titre}</h1><p>${h(etat.fini.message)}</p>${etat.fini.verif ? `<p id="verif" role="status" data-id="${etat.fini.verif}" style="font-size:16px"></p>` : ''}<a class="btn blanc" href="#/">Retour à l’accueil</a>${etat.fini.annuler ? '<button class="lien" data-act="annuler">Annuler</button>' : ''}</div>`; };
 
 // ---- Vins offerts ----
 const cadeaux = () => vins.flatMap((v) => (v.sorties || []).filter((s) => s.offert).map((s) => ({ v, s }))).sort((x, y) => (y.s.le || '').localeCompare(x.s.le || ''));
@@ -539,13 +559,57 @@ ${c.length > 1 ? `<div><h2>Sinon, dans votre cave</h2>${c.slice(1).map((x) => ra
 }
 
 // ---- Réglages ----
+const ETAPES_CLE = `<details><summary>Comment obtenir une clé Claude ?</summary><ol>
+<li>Un abonnement Claude, même Pro ou Max, ne suffit pas : il faut un compte à part, payé à l’usage.</li>
+<li>Ouvrez <a href="https://platform.claude.com/" target="_blank" rel="noopener noreferrer">platform.claude.com</a> et créez ce compte.</li>
+<li>Dans <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener noreferrer">Billing</a>, achetez un peu de crédit. 5 dollars suffisent pour commencer.</li>
+<li>Dans <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">API keys</a>, touchez « Create key », puis copiez la clé aussitôt : elle ne s’affichera plus.</li>
+<li>Collez-la ci-dessous. Elle commence par « sk-ant- ».</li></ol></details>`;
+const formClaude = () => `${ETAPES_CLE}<form id="fia" style="display:contents">${champ('cle', 'Clé Claude', '', 'required type="password" autocomplete="off"')}<label class="champ">Niveau<select name="modele">${Object.entries(IA.MODELES).map(([k, m]) => `<option value="${k}">${m.nom}</option>`).join('')}</select></label><button class="btn">Activer Claude</button></form><p class="gris">La clé reste sur cet appareil. Il faut la saisir sur chacun de vos appareils.</p>`;
+const lecture = () => `${tete('Lire les étiquettes')}<main><p>L’application lit vos étiquettes en photo. Choisissez comment. Vous pourrez changer dans les réglages.</p>
+<section class="bloc"><h2>Lecture gratuite</h2><p class="gris">Elle se fait dans votre appareil, sans rien payer. Elle est moins précise : relisez ce qu’elle a trouvé.</p><a class="btn" href="#/">Choisir la lecture gratuite</a></section>
+<section class="bloc"><h2>Avec votre clé Claude</h2><p class="gris">Plus précise. Elle cherche aussi sur internet l’année à boire, les cépages et le degré, et conseille un vin pour tous les plats. Vous payez à l’usage : moins d’un centime par photo, et 1 à 3 centimes par vin pour les recherches.</p>${formClaude()}</section></main>`;
+
+// ---- Compte ----
+const bienvenue = () => `<section class="hero sombre vigne accueillir"><h1>Ma cave à vin</h1></section><main><p style="font-size:18px">Photographiez vos étiquettes, retrouvez vos bouteilles et sachez quand les boire.</p>
+<a class="btn" href="#/creer">Créer mon compte</a><a class="btn clair" href="#/connexion">J’ai déjà un compte</a><p class="gris">Le compte est gratuit. Il garde votre cave à l’abri et la montre sur tous vos appareils.</p><button class="lien" data-act="sansCompte">Essayer sans compte</button></main>`;
+const mdp = (label, nouveau) => champ('mdp', label, '', `type="password" required ${nouveau ? 'minlength="8" autocomplete="new-password"' : 'autocomplete="current-password"'}`);
+async function acces(mode) {
+  const c = await Compte.actuel(), g = await D.lire('github'), l = enCave().length;
+  if (!Compte.possible || (c && !c.perdu)) { setTimeout(() => aller('#/reglages', true)); return ''; }
+  const nouveau = mode === 'creer', oubli = mode === 'oubli', email = c?.email || etat.email || '';
+  const note = oubli || c ? '' : g ? 'Votre cave actuelle, vins et photos, sera copiée dans ce compte. Elle restera aussi dans votre ancienne sauvegarde.' : l ? `${l > 1 ? `Les ${l} vins` : 'Le vin'} de cet appareil ${l > 1 ? 'seront ajoutés' : 'sera ajouté'} à ce compte.` : '';
+  return `${tete(nouveau ? 'Créer mon compte' : oubli ? 'Mot de passe oublié' : 'Se connecter')}<main>${note ? `<p class="note">${note}</p>` : ''}${oubli ? '<p>Écrivez votre adresse : vous recevrez un e-mail pour choisir un autre mot de passe. Regardez aussi dans les indésirables.</p>' : ''}
+<form id="fcompte" data-mode="${mode}" style="display:contents">${champ('email', 'Adresse e-mail', email, 'type="email" required autocomplete="username" autocapitalize="off" spellcheck="false"')}${oubli ? '' : mdp(nouveau ? 'Mot de passe (8 caractères au moins)' : 'Mot de passe', nouveau)}
+<button class="btn">${nouveau ? 'Créer mon compte' : oubli ? 'Recevoir l’e-mail' : 'Me connecter'}</button></form>
+${nouveau ? '<p class="gris">Vérifiez bien votre adresse : elle sert à retrouver votre cave si vous oubliez le mot de passe. Les autres utilisateurs ne voient pas votre cave.</p>' : ''}${oubli ? '' : nouveau ? '<a class="lien" href="#/connexion">J’ai déjà un compte</a>' : `<a class="lien" href="#/oubli">Mot de passe oublié ?</a>${c ? '' : '<a class="lien" href="#/creer">Créer un compte</a>'}`}</main>`;
+}
+async function validerAcces(f) {
+  const d = new FormData(f), email = d.get('email').trim(), mot = d.get('mdp'), mode = f.dataset.mode;
+  etat.email = email;
+  if (mode === 'oubli') { await Compte.oublie(email); avis('Si un compte existe avec cette adresse, l’e-mail est parti.'); return aller('#/connexion', true); }
+  if (mode === 'creer' && mot.length < 8) throw ['mdp', 'Choisissez un mot de passe d’au moins 8 caractères.'];
+  await (mode === 'creer' ? Compte.creer : Compte.entrer)(email, mot);
+  navigator.storage?.persist?.();
+  if (await D.lire('github')) { aller('#/transfert', true); return void sauvegarder(); }
+  avis(mode === 'creer' ? 'Votre compte est créé.' : 'Vous êtes connecté.');
+  aller(await IA.active() ? '#/' : '#/lecture', true);
+  sauvegarder();
+}
+const ecranTransfert = () => { if (!transfert) setTimeout(async () => { if (location.hash === '#/transfert' && !transfert && !(await D.lire('github'))) aller('#/', true); }, 300); return `<div class="plein sombre" role="status"><div class="tourne"></div><h1 style="font-size:26px">Copie de votre cave</h1><p id="etape">${h(transfert || 'Préparation…')}</p><p class="gris" style="color:inherit">Gardez l’application ouverte. Votre ancienne sauvegarde n’est pas modifiée.</p></div>`; };
 async function reglages() {
-  const [g, ia, s, d] = await Promise.all(['github', 'ia', 'derniereSauvegarde', 'depense'].map(D.lire));
+  const [g, ia, s, d, c] = await Promise.all(['github', 'ia', 'derniereSauvegarde', 'depense', 'compte'].map(D.lire));
   const version = ('caches' in window ? await caches.keys() : []).filter((x) => x.startsWith('cave-')).map((x) => +x.slice(5)).sort((x, y) => y - x)[0];
-  return `${tete('Réglages')}<main><section class="bloc"><h2>Sauvegarde sur GitHub</h2>${g ? `<p>Active dans <strong>${h(g.depot)}</strong>.</p><p class="gris">${etatSauvegarde ? h(etatSauvegarde) : s ? 'Dernière sauvegarde : ' + new Date(s).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'Pas encore sauvegardé.'}</p><button class="btn clair" data-act="synchro">Sauvegarder maintenant</button><button class="lien" data-act="oublierGithub">Changer la clé</button>`
-    : `<p class="gris">Vos vins et vos photos sont copiés dans votre espace privé.</p><form id="fgithub" style="display:contents">${champ('depot', 'Espace privé (compte/nom)', '', 'required placeholder="moncompte/cave-donnees" autocapitalize="off" autocomplete="off" spellcheck="false"')}${champ('cle', 'Clé GitHub', '', 'required type="password" autocomplete="off"')}<button class="btn">Activer la sauvegarde</button></form>`}</section>
-<section class="bloc"><h2>Lecture des étiquettes</h2><p>${ia?.cle ? '' : 'Gratuite : elle se fait dans votre appareil, sans compte. Vos photos ne sont envoyées à aucun service de lecture.'}</p>${ia?.cle ? `<p>Claude est actif, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">L’année à boire, les cépages et le degré s’il n’est pas sur l’étiquette sont cherchés sur internet quand vous rangez un vin : 1 à 3 centimes par vin.</p><a class="lien" href="#/annees">Vérifier les années des vins déjà en cave</a><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="btn clair" data-act="verifierIA">Vérifier la clé</button><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
-    : `<p class="gris">En option, Claude lit plus précisément et conseille un vin pour tous les plats. Ce service est payant à l’usage.</p><form id="fia" style="display:contents">${champ('cle', 'Clé Claude', '', 'required type="password" autocomplete="off"')}<label class="champ">Niveau<select name="modele">${Object.entries(IA.MODELES).map(([k, m]) => `<option value="${k}">${m.nom}</option>`).join('')}</select></label><button class="btn">Activer Claude</button></form>`}</section>
+  const etatS = `<p class="gris">${etatSauvegarde ? h(etatSauvegarde) : s ? 'Dernière sauvegarde : ' + new Date(s).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'Pas encore sauvegardé.'}</p><button class="btn clair" data-act="synchro">Sauvegarder maintenant</button>`;
+  const inviter = '<div class="deux"><a class="btn" href="#/creer">Créer un compte</a><a class="btn clair" href="#/connexion">J’ai déjà un compte</a></div>';
+  const compte = c ? `<section class="bloc"><h2>Mon compte</h2><p><strong>${h(c.email)}</strong></p>${c.perdu ? '<p class="note">Reconnectez-vous pour sauvegarder votre cave.</p><a class="btn" href="#/connexion">Se reconnecter</a>' : etatS}<button class="lien" data-act="quitter">Se déconnecter</button>
+<details><summary>Supprimer mon compte</summary><p class="gris">Votre cave et vos photos seront effacées partout, sans retour possible.</p><form id="fsupprimer" style="display:contents">${mdp('Mot de passe')}<button class="btn clair">Supprimer définitivement</button></form></details></section>`
+    : Compte.possible && !g ? `<section class="bloc"><h2>Mon compte</h2><p class="gris">Un compte gratuit garde votre cave à l’abri et la montre sur tous vos appareils.</p>${inviter}</section>`
+    : `<section class="bloc"><h2>Sauvegarde sur GitHub</h2>${g ? `<p>Active dans <strong>${h(g.depot)}</strong>.</p>${etatS}<button class="lien" data-act="oublierGithub">Changer la clé</button>${Compte.possible ? `<h2>Passer à un compte</h2><p class="gris">Plus de clé GitHub : une adresse e-mail et un mot de passe suffisent. Votre cave est copiée sans rien ressaisir, et l’ancienne sauvegarde reste en place.</p>${inviter}` : ''}`
+    : `<p class="gris">Vos vins et vos photos sont copiés dans votre espace privé.</p><form id="fgithub" style="display:contents">${champ('depot', 'Espace privé (compte/nom)', '', 'required placeholder="moncompte/cave-donnees" autocapitalize="off" autocomplete="off" spellcheck="false"')}${champ('cle', 'Clé GitHub', '', 'required type="password" autocomplete="off"')}<button class="btn">Activer la sauvegarde</button></form>`}</section>`;
+  return `${tete('Réglages')}<main>${compte}
+<section class="bloc"><h2>Lecture des étiquettes</h2>${ia?.cle ? `<p>Claude est actif, niveau <strong>${IA.MODELES[ia.modele].nom.toLowerCase()}</strong>.</p><p class="gris">L’année à boire, les cépages et le degré s’il n’est pas sur l’étiquette sont cherchés sur internet quand vous rangez un vin : 1 à 3 centimes par vin.</p><a class="lien" href="#/annees">Vérifier les années des vins déjà en cave</a><p class="gris">Coût estimé ce mois-ci : ${(d?.mois === new Date().toISOString().slice(0, 7) ? d.total : 0).toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })}</p><button class="btn clair" data-act="verifierIA">Vérifier la clé</button><button class="lien" data-act="oublierIA">Changer ou désactiver</button>`
+    : `<p>Gratuite : elle se fait dans votre appareil, sans clé. Vos photos ne sont envoyées à aucun service de lecture.</p><p class="gris">En option, Claude lit plus précisément et conseille un vin pour tous les plats. Ce service est payant à l’usage.</p>${formClaude()}`}</section>
 <section class="bloc"><h2>Exporter</h2><p class="gris">Un fichier de toute votre cave, à ouvrir avec Excel.</p><button class="btn clair" data-act="exporter">Télécharger ma cave</button></section>${version ? `<p class="gris">Version ${version} de l’application</p>` : ''}</main>`;
 }
 function exporter() {
@@ -567,7 +631,7 @@ function noter() {
   sessionStorage.setItem('chemin', JSON.stringify(chemin));
 }
 const ecran = (r) => (r || '').split('/')[1] || '';
-const PARENTS = { pays: ['cave', 'choisir', 'liste'], vin: ['', 'cave', 'liste', 'pays', 'offerts', 'recus', 'declin', 'aboire', 'annees', 'resume', 'rentres', 'sortis', 'accord'], annees: ['cave', 'reglages'], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['pays', 'choisir', 'sortir', 'proches', 'vin', 'accord'] };
+const PARENTS = { pays: ['cave', 'choisir', 'liste'], vin: ['', 'cave', 'liste', 'pays', 'offerts', 'recus', 'declin', 'aboire', 'annees', 'resume', 'rentres', 'sortis', 'accord'], annees: ['cave', 'reglages'], creer: ['', 'reglages'], connexion: ['', 'reglages'], oubli: ['connexion'], lecture: [''], modifier: ['vin'], verifier: ['entrer', 'vin'], proches: ['sortir'], confirmer: ['pays', 'choisir', 'sortir', 'proches', 'vin', 'accord'] };
 function remonter(parents, defaut) {
   for (let i = ici - 1; i >= 0; i--) if (parents.includes(ecran(chemin[i])) && chemin[i] !== chemin[ici]) return history.go(i - ici);
   aller(defaut, true);
@@ -584,7 +648,7 @@ async function afficher() {
   if (page !== 'fini') etat.fini = null;
   if (page !== 'accord') etat.conseil = '';
   if (page === 'liste' && !LISTES[arg]) return aller('#/', true);
-  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), pays: () => pays(arg, filtre), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, recus, declin, aboire, annees, resume, rentres, sortis, modifier: () => modifier(arg), accord, reglages }[page] || accueil)();
+  const html = await ({ '': accueil, cave: () => cave(arg), choisir: () => cave(null, true), liste: () => (etat.liste?.col === arg ? liste(arg, etat.liste.tri, etat.liste.sens) : liste(arg)), pays: () => pays(arg, filtre), vin: () => fiche(arg), entrer: () => ecranPhoto('entrer'), verifier, sortir: () => ecranPhoto('sortir'), proches, confirmer: () => confirmer(arg), fini: ecranFini, offerts, recus, declin, aboire, annees, resume, rentres, sortis, modifier: () => modifier(arg), accord, reglages, lecture, creer: () => acces('creer'), connexion: () => acces('connexion'), oubli: () => acces('oubli'), transfert: ecranTransfert }[page] || accueil)();
   if (moi !== tour) return;
   app.innerHTML = html;
   if (page === 'vin' && trouver(arg)) IA.active().then(async (ia) => {
@@ -630,6 +694,13 @@ const actions = {
   synchro: async (b) => { b.disabled = true; b.textContent = 'Sauvegarde en cours…'; await sauvegarder(); if (!etatSauvegarde && !navigator.onLine) avis('Pas de connexion à Internet.'); if (location.hash === '#/reglages') afficher(); },
   oublierGithub: async () => { await D.ecrire('github', null); etatSauvegarde = ''; afficher(); },
   verifierIA: async (b) => { b.disabled = true; b.textContent = 'Vérification…'; try { await IA.verifierCle(await D.lire('ia')); avis('La clé fonctionne.'); } catch (e) { avis(e.message); } finally { b.disabled = false; b.textContent = 'Vérifier la clé'; } },
+  sansCompte: async () => { await D.ecrire('sansCompte', true); afficher(); },
+  quitter: async (b) => {
+    b.disabled = true; await sauvegarder(); b.disabled = false;
+    const n = await Compte.enAttente();
+    if (!b.dataset.sur) { b.dataset.sur = 1; b.textContent = n ? 'Toucher encore : des vins non sauvegardés seront perdus' : 'Toucher encore pour vous déconnecter'; if (!n) avis('Votre cave reste dans votre compte. Elle sera retirée de cet appareil.'); return; }
+    clearTimeout(minuteur); await Compte.quitter(); etatSauvegarde = ''; etat.email = ''; await charger(); aller('#/', true);
+  },
   oublierIA: async () => { await D.ecrire('ia', null); afficher(); },
   chercherCepages: (b) => chercher(b.dataset.id, true),
   verifierAnnees, arreterAnnees: (b) => { verification.stop = true; b.disabled = true; b.textContent = 'J’arrête après ce vin…'; },
@@ -672,12 +743,14 @@ app.addEventListener('submit', async (e) => {
     else if (f.id === 'sortie') await sortir(f);
     else if (f.id === 'modif') await appliquerModif(f);
     else if (f.id === 'accord') await conseiller();
+    else if (f.id === 'fcompte') await validerAcces(f);
+    else if (f.id === 'fsupprimer') { b.textContent = 'Suppression…'; clearTimeout(minuteur); try { await Compte.supprimer(new FormData(f).get('mdp')); } finally { b.textContent = 'Supprimer définitivement'; } await charger(); avis('Votre compte et votre cave sont supprimés.'); aller('#/', true); }
     else if (f.id === 'fgithub') {
       const d = new FormData(f), g = { depot: d.get('depot').trim().replace(/^https:\/\/github\.com\//, '').replace(/\/+$/, ''), cle: d.get('cle').trim() };
       if (!/^[\w.-]+\/[\w.-]+$/.test(g.depot)) throw ['depot', 'Écrivez l’espace sous la forme compte/nom.'];
       try { await D.verifierDepot(g); } catch (x) { throw ['cle', x.message]; }
       await D.ecrire('github', g); await sauvegarder(); if (!etatSauvegarde) avis('Sauvegarde activée.'); afficher();
-    } else if (f.id === 'fia') { const d = new FormData(f); const ia = { cle: d.get('cle').trim(), modele: d.get('modele') }; b.textContent = 'Vérification de la clé…'; try { await IA.verifierCle(ia); } catch (x) { throw ['cle', x.message]; } finally { b.textContent = 'Activer Claude'; } await D.ecrire('ia', ia); avis('Clé vérifiée : Claude est activé.'); afficher(); }
+    } else if (f.id === 'fia') { const d = new FormData(f); const ia = { cle: d.get('cle').trim(), modele: d.get('modele') }; b.textContent = 'Vérification de la clé…'; try { await IA.verifierCle(ia); } catch (x) { throw ['cle', x.message]; } finally { b.textContent = 'Activer Claude'; } await D.ecrire('ia', ia); avis('Clé vérifiée : Claude est activé.'); if (location.hash === '#/lecture') aller('#/', true); else afficher(); }
   } catch (x) { Array.isArray(x) ? erreurForm(f, x) : (console.error(x), erreurForm(f, x)); } finally { if (b) b.disabled = false; }
 });
 addEventListener('online', sauvegarder);

@@ -1,4 +1,5 @@
-// Données : copie locale (IndexedDB) + sauvegarde dans un dépôt GitHub privé.
+// Données : copie locale (IndexedDB) + sauvegarde dans le compte de la personne (compte.js) ou, à l'ancienne, dans un dépôt GitHub privé.
+import * as Compte from './compte.js';
 let base;
 const ouvrir = () => base ??= new Promise((ok, ko) => {
   const r = indexedDB.open('cave-a-vin', 1);
@@ -10,8 +11,8 @@ const ouvrir = () => base ??= new Promise((ok, ko) => {
   r.onsuccess = () => ok(r.result);
   r.onerror = () => { base = null; ko(r.error); };
 });
-const req = (r) => new Promise((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
-const magasin = async (nom, mode = 'readonly') => (await ouvrir()).transaction(nom, mode).objectStore(nom);
+export const req = (r) => new Promise((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+export const magasin = async (nom, mode = 'readonly') => (await ouvrir()).transaction(nom, mode).objectStore(nom);
 
 export const id = () => crypto.randomUUID();
 export const lire = async (k) => req((await magasin('reglages')).get(k));
@@ -32,14 +33,20 @@ export async function ajouterPhoto(blob) {
 export async function photo(cle) {
   const locale = await req((await magasin('photos')).get(cle));
   if (locale) return locale;
-  const g = await lire('github');
-  if (!g) return null;
-  const r = await appel(g, `contents/photos/${cle}.jpg`, { accept: 'application/vnd.github.raw+json' });
-  if (!r.ok) return null;
-  const blob = new Blob([await r.arrayBuffer()], { type: 'image/jpeg' });
-  await req((await magasin('photos', 'readwrite')).put(blob, cle));
+  let blob = await lire('compte') ? await Compte.photoDistante(cle) : null;
+  blob ??= await photoGithub(cle);
+  if (blob) await req((await magasin('photos', 'readwrite')).put(blob, cle));
   return blob;
 }
+async function photoGithub(cle) {
+  const g = await lire('github') || await lire('ancienGithub');
+  if (!g) return null;
+  const r = await appel(g, `contents/photos/${cle}.jpg`, { accept: 'application/vnd.github.raw+json' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`GitHub a répondu par une erreur (${r.status}).`);
+  return new Blob([await r.arrayBuffer()], { type: 'image/jpeg' });
+}
+export async function effacerTout() { for (const k of ['vins', 'photos', 'reglages']) await req((await magasin(k, 'readwrite')).clear()); }
 
 // ---- GitHub ----
 const appel = (g, chemin, { methode = 'GET', corps, accept = 'application/vnd.github+json' } = {}) =>
@@ -48,7 +55,7 @@ const appel = (g, chemin, { methode = 'GET', corps, accept = 'application/vnd.gi
     headers: { Authorization: `Bearer ${g.cle}`, Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' },
     body: corps && JSON.stringify(corps),
   });
-const enBase64 = (octets) => {
+export const enBase64 = (octets) => {
   let s = '';
   for (let i = 0; i < octets.length; i += 32768) s += String.fromCharCode(...octets.subarray(i, i + 32768));
   return btoa(s);
@@ -81,10 +88,11 @@ async function lireDistant(g) {
   if (!Array.isArray(d.vins)) throw new Error('Le fichier de sauvegarde est illisible.');
   return { vins: d.vins, sha: f.sha };
 }
+export const vinsGithub = async (g) => (await lireDistant(g)).vins;
 const parId = (l) => JSON.stringify([...l].sort((a, b) => (a.id < b.id ? -1 : 1)));
 
 // La version la plus récente de chaque vin l'emporte ; un vin supprimé reste marqué « sup ».
-async function fusionner(distants) {
+export async function fusionner(distants) {
   const m = await magasin('vins', 'readwrite');
   let change = false;
   for (const d of distants) {
@@ -107,6 +115,7 @@ export function synchroniser() {
   return enCours;
 }
 async function uneFois() {
+  if (await lire('compte')) return Compte.synchro();
   const g = await lire('github');
   if (!g) return false;
   let change = false;
